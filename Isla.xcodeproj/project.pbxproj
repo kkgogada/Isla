@@ -1,0 +1,161 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		B1E83EB446A83E593A5460B1 = {isa = PBXBuildFile; fileRef = 39E49F05616F220E9263ABFF; };
+		D0671956A94FA3BCD9E583D4 = {isa = PBXBuildFile; fileRef = 8BD6D9DE6A27497E01E05B93; };
+		0038791EDBF5B9CB972A1A1E = {isa = PBXBuildFile; fileRef = 3053D40E8CBDFB073BF53683; };
+		5E2B1C783168416C317EE04F = {isa = PBXBuildFile; fileRef = 5003D2B15A681F1BBC7FBB39; };
+		EA54E7B70FFC3092DB5D4C61 = {isa = PBXBuildFile; fileRef = 758FAA3DC78022D6D59FC33E; };
+		42C041DE88EB7BEF3A13AD3A = {isa = PBXBuildFile; fileRef = 26D4E717CCA5DFC7820CFE38; };
+		4E807E27C7FBF078DFEBAA83 = {isa = PBXBuildFile; fileRef = 176AC81596CDB392EE0BC7C8; };
+		C29CD0241F74C4ADC46E5218 = {isa = PBXBuildFile; fileRef = 3A086DE816F47E397844C1D1; };
+		F58CD53289CED6C66F54258E = {isa = PBXBuildFile; fileRef = 1C580F060AEF8FFC945AFBB7; };
+		A3D5DFC06BB15417B6BB8C32 = {isa = PBXBuildFile; fileRef = 1D1C7C81FA23C3D25CA3A402; };
+		BD0B95E0AEB971570BE55565 = {isa = PBXBuildFile; fileRef = DEE329C981BF54E89B3BD6D1; };
+		868301602143C3766E653E2A = {isa = PBXBuildFile; fileRef = 6B64A0F7258898FEB914F4DB; };
+		690915F17CEBFE96CEBA7C92 = {isa = PBXBuildFile; fileRef = F46D17548F93F5F3B4D565DB; };
+		CDB9811F027E98F66EFADA5A = {isa = PBXBuildFile; fileRef = D6B62CE573EFEC4789679143; };
+		4746C6D1E2EEBEAFCB0A1FCB = {isa = PBXBuildFile; fileRef = 8B57DDB89FE891A79842E22E; };
+		9179CCDFED509263E18CE491 = {isa = PBXBuildFile; fileRef = A6FC91601584B82F842A4E77; };
+		6C360185339FA40A53375AB6 = {isa = PBXBuildFile; fileRef = 8060B05EACD091AD8F866798; };
+		BA3C1C1A426254C61CA849DE = {isa = PBXBuildFile; fileRef = 59E875FCD14366C3EC893511; };
+		CE36D2CC9C11F87FDF623E68 = {isa = PBXBuildFile; fileRef = 9A9DFC8C483B5C54B3BC2507; };
+		39E49F05616F220E9263ABFF = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppDelegate.swift"; sourceTree = "<group>"; };
+		8BD6D9DE6A27497E01E05B93 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudiobookService.swift"; sourceTree = "<group>"; };
+		3053D40E8CBDFB073BF53683 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothService.swift"; sourceTree = "<group>"; };
+		5003D2B15A681F1BBC7FBB39 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Diagnostics.swift"; sourceTree = "<group>"; };
+		758FAA3DC78022D6D59FC33E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FocusTools.swift"; sourceTree = "<group>"; };
+		26D4E717CCA5DFC7820CFE38 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MediaTabs.swift"; sourceTree = "<group>"; };
+		176AC81596CDB392EE0BC7C8 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotchViewModel.swift"; sourceTree = "<group>"; };
+		3A086DE816F47E397844C1D1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotchViews.swift"; sourceTree = "<group>"; };
+		1C580F060AEF8FFC945AFBB7 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotchWindowController.swift"; sourceTree = "<group>"; };
+		1D1C7C81FA23C3D25CA3A402 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NowPlayingService.swift"; sourceTree = "<group>"; };
+		DEE329C981BF54E89B3BD6D1 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PanelViews.swift"; sourceTree = "<group>"; };
+		6B64A0F7258898FEB914F4DB = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Productivity.swift"; sourceTree = "<group>"; };
+		F46D17548F93F5F3B4D565DB = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Services.swift"; sourceTree = "<group>"; };
+		D6B62CE573EFEC4789679143 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Support.swift"; sourceTree = "<group>"; };
+		8B57DDB89FE891A79842E22E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemLevels.swift"; sourceTree = "<group>"; };
+		A6FC91601584B82F842A4E77 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WeatherService.swift"; sourceTree = "<group>"; };
+		8060B05EACD091AD8F866798 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WebPlayer.swift"; sourceTree = "<group>"; };
+		59E875FCD14366C3EC893511 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "main.swift"; sourceTree = "<group>"; };
+		CC7A925406ACA4570256873E = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		9A9DFC8C483B5C54B3BC2507 = {isa = PBXFileReference; lastKnownFileType = text.script.perl; name = "mediaremote-adapter.pl"; path = "Vendor/mediaremote-adapter/bin/mediaremote-adapter.pl"; sourceTree = SOURCE_ROOT; };
+		17A15C8483A9FC30988F321A = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = SOURCE_ROOT; };
+		977D50DC09121275C3F6ABBB = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Isla.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8986A0E1D6A05949FFDEBD66 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; };
+		CD842F8ACDA6DB0F9356BED2 = {isa = PBXGroup; children = (
+				C24AD9BAD5A5FA4A08EDE5C2,
+				17A15C8483A9FC30988F321A,
+				DFCBB949C1512CBBDE16F7B3,
+				01EB6B67F52F5C99D073EC0B,
+			); sourceTree = "<group>"; };
+		C24AD9BAD5A5FA4A08EDE5C2 = {isa = PBXGroup; children = (
+				39E49F05616F220E9263ABFF,
+				8BD6D9DE6A27497E01E05B93,
+				3053D40E8CBDFB073BF53683,
+				5003D2B15A681F1BBC7FBB39,
+				758FAA3DC78022D6D59FC33E,
+				26D4E717CCA5DFC7820CFE38,
+				176AC81596CDB392EE0BC7C8,
+				3A086DE816F47E397844C1D1,
+				1C580F060AEF8FFC945AFBB7,
+				1D1C7C81FA23C3D25CA3A402,
+				DEE329C981BF54E89B3BD6D1,
+				6B64A0F7258898FEB914F4DB,
+				F46D17548F93F5F3B4D565DB,
+				D6B62CE573EFEC4789679143,
+				8B57DDB89FE891A79842E22E,
+				A6FC91601584B82F842A4E77,
+				8060B05EACD091AD8F866798,
+				59E875FCD14366C3EC893511,
+				CC7A925406ACA4570256873E,
+			); path = Isla; sourceTree = "<group>"; };
+		DFCBB949C1512CBBDE16F7B3 = {isa = PBXGroup; children = (
+				9A9DFC8C483B5C54B3BC2507,
+			); name = Vendor; sourceTree = "<group>"; };
+		01EB6B67F52F5C99D073EC0B = {isa = PBXGroup; children = (
+				977D50DC09121275C3F6ABBB,
+			); name = Products; sourceTree = "<group>"; };
+		42AEFBAE01D2DFD981F7DA7D = {isa = PBXNativeTarget; buildConfigurationList = 449CDAD090025738145986EB; buildPhases = (
+				02B644840132CC3B433C421D,
+				E03F2D376F20E227A018D739,
+				8986A0E1D6A05949FFDEBD66,
+				F5D71DCC96F2018B384F0DDD,
+				5F77F9AA5982A75D4FBB479C,
+			); buildRules = (
+			); dependencies = (
+			); name = Isla; productName = Isla; productReference = 977D50DC09121275C3F6ABBB; productType = "com.apple.product-type.application"; };
+		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = {42AEFBAE01D2DFD981F7DA7D = {CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = CE36D6306C17890370B358E3; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = CD842F8ACDA6DB0F9356BED2; productRefGroup = 01EB6B67F52F5C99D073EC0B; projectDirPath = ""; projectRoot = ""; targets = (
+				42AEFBAE01D2DFD981F7DA7D,
+			); };
+		F5D71DCC96F2018B384F0DDD = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
+				CE36D2CC9C11F87FDF623E68,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		5F77F9AA5982A75D4FBB479C = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (
+			); inputPaths = (
+			); name = "Build media bridge"; outputPaths = (
+			); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "set -euo pipefail\nSRC=\"${SRCROOT}/Vendor/mediaremote-adapter\"\nOUT=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nmkdir -p \"$OUT\"\nxcrun clang -dynamiclib -fobjc-arc -fvisibility=default -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -O2 -w \\\n  -I\"$SRC/include\" -I\"$SRC/src\" \\\n  \"$SRC/src/adapter/commands.m\" \\\n  \"$SRC/src/adapter/env.m\" \\\n  \"$SRC/src/adapter/get.m\" \\\n  \"$SRC/src/adapter/globals.m\" \\\n  \"$SRC/src/adapter/keys.m\" \\\n  \"$SRC/src/adapter/now_playing.m\" \\\n  \"$SRC/src/adapter/repeat.m\" \\\n  \"$SRC/src/adapter/seek.m\" \\\n  \"$SRC/src/adapter/send.m\" \\\n  \"$SRC/src/adapter/shuffle.m\" \\\n  \"$SRC/src/adapter/speed.m\" \\\n  \"$SRC/src/adapter/stream.m\" \\\n  \"$SRC/src/adapter/test.m\" \\\n  \"$SRC/src/private/MediaRemote.m\" \\\n  \"$SRC/src/utility/Debounce.m\" \\\n  \"$SRC/src/utility/helpers.m\" \\\n  -framework Foundation -framework AppKit -framework ImageIO -framework CoreServices -framework UniformTypeIdentifiers \\\n  -o \"$OUT/MediaRemoteAdapter.dylib\"\ncodesign --force --sign - \"$OUT/MediaRemoteAdapter.dylib\"\n"; };
+		02B644840132CC3B433C421D = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (
+			); inputPaths = (
+			); name = "Typecheck to log (diagnostics only)"; outputPaths = (
+			); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "[ -f \"${SRCROOT}/dist/.isla-diagnostics\" ] || exit 0\nLOG=\"${SRCROOT}/typecheck.log\"\necho \"typecheck started `date`\" > \"$LOG\"\nxcrun swiftc -typecheck -sdk \"${SDKROOT}\" -target arm64-apple-macos${MACOSX_DEPLOYMENT_TARGET} -swift-version 5 \"${SRCROOT}\"/Isla/*.swift >> \"$LOG\" 2>&1\necho \"typecheck exit $?\" >> \"$LOG\"\nexit 0\n"; };
+		E03F2D376F20E227A018D739 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				B1E83EB446A83E593A5460B1,
+				D0671956A94FA3BCD9E583D4,
+				0038791EDBF5B9CB972A1A1E,
+				5E2B1C783168416C317EE04F,
+				EA54E7B70FFC3092DB5D4C61,
+				42C041DE88EB7BEF3A13AD3A,
+				4E807E27C7FBF078DFEBAA83,
+				C29CD0241F74C4ADC46E5218,
+				F58CD53289CED6C66F54258E,
+				A3D5DFC06BB15417B6BB8C32,
+				BD0B95E0AEB971570BE55565,
+				868301602143C3766E653E2A,
+				690915F17CEBFE96CEBA7C92,
+				CDB9811F027E98F66EFADA5A,
+				4746C6D1E2EEBEAFCB0A1FCB,
+				9179CCDFED509263E18CE491,
+				6C360185339FA40A53375AB6,
+				BA3C1C1A426254C61CA849DE,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		6C3FEEA60674E07FC094DAFA = {isa = XCBuildConfiguration; buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			}; name = Release; };
+		7119B62D8DC8A3E954496AA3 = {isa = XCBuildConfiguration; baseConfigurationReference = 17A15C8483A9FC30988F321A; buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Isla/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_NAME = Isla;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			}; name = Release; };
+		CE36D6306C17890370B358E3 = {isa = XCConfigurationList; buildConfigurations = (
+				6C3FEEA60674E07FC094DAFA,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		449CDAD090025738145986EB = {isa = XCConfigurationList; buildConfigurations = (
+				7119B62D8DC8A3E954496AA3,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}

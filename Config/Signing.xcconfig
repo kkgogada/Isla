@@ -1,0 +1,17 @@
+// Signing for Isla.
+//
+// Put your own values in Config/Local.xcconfig (it isn't committed), for example:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//     PRODUCT_BUNDLE_IDENTIFIER = com.yourname.isla
+//
+// Your team ID is in Xcode under Settings → Accounts. Signing with a real team (a free personal
+// team works) keeps macOS permissions such as Accessibility and Calendar across rebuilds.
+
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.example.isla
+
+// Developer aid: a folder for Isla's test status file and command hooks. Leave empty.
+ISLA_DIAGNOSTICS_DIR =
+
+#include? "Local.xcconfig"

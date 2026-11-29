@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Isla</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Isla shows the rest of today's events in the notch, and adds an event when a quick capture mentions a time or date.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Isla shows when a download is in progress.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Isla saves quick captures into your Obsidian vault.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Isla puts new screenshots on its shelf and saves quick captures into your Obsidian vault.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Isla finds the browser tab that's playing audio when you click the player, and during a focus session checks which site is showing so it can nudge you away from distractions.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>Isla saves quick captures into your Obsidian vault.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Isla shows an animation when headphones and other Bluetooth devices connect.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Isla uses your location to show the local weather in the notch.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Isla uses your location to show the local weather in the notch.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Isla shows the rest of today's events in the notch, and adds an event when a quick capture mentions a time or date.</string>
+	<key>ISLADiagnosticsDirectory</key>
+	<string>$(ISLA_DIAGNOSTICS_DIR)</string>
+</dict>
+</plist>
