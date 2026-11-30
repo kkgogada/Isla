@@ -213,6 +213,7 @@ final class NowPlayingService: ObservableObject {
 
         updateIslandVisibility()
         if isNewTrack && s.playing { trackChanged.send() }
+        updateTabTracking()
     }
 
     private func updateIslandVisibility() {
@@ -325,10 +326,33 @@ final class NowPlayingService: ObservableObject {
             return
         }
         let clues = [needle, album, artist]
+        let remembered = rememberedTab?.bundleID == id ? rememberedTab : nil
         Self.scriptQueue.async {
-            let found = BrowserTab.reveal(bundleID: id, kind: kind, clues: clues)
-            Diagnostics.note("source: \(id) tab for '\(needle)' \(found ? "found" : "not found, opening the app")")
-            if !found { DispatchQueue.main.async { Self.activate(id) } }
+            // 1. The tab the browser itself marks as playing sound: exact, whatever its title says.
+            // 2. The tab Isla saw playing this track (for when it's paused and the mark is gone).
+            // 3. A tab whose title matches the track.
+            var how = "not found, opening the app"
+            if AudibleTab.reveal(bundleID: id, clues: clues) {
+                how = "found the tab playing sound"
+            } else if let remembered, BrowserTab.reveal(bundleID: id, tabID: remembered.tabID) {
+                how = "found the tab that was playing it"
+            } else if BrowserTab.reveal(bundleID: id, kind: kind, clues: clues) {
+                how = "found by title"
+            }
+            Diagnostics.note("source: \(id) '\(needle)': \(how)")
+            if how.hasPrefix("not found") { DispatchQueue.main.async { Self.activate(id) } }
+        }
+    }
+
+    /// Diagnostics: go to the remembered tab directly, as happens when the audio is paused.
+    func openRememberedTab() {
+        guard let remembered = rememberedTab else {
+            Diagnostics.note("source: no remembered tab")
+            return
+        }
+        Self.scriptQueue.async {
+            let found = BrowserTab.reveal(bundleID: remembered.bundleID, tabID: remembered.tabID)
+            Diagnostics.note("source: remembered tab \(remembered.tabID) \(found ? "selected" : "not found")")
         }
     }
 
@@ -338,11 +362,117 @@ final class NowPlayingService: ObservableObject {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
+
+    /// The browser tab last seen playing sound, so paused audio can still find its tab.
+    private var rememberedTab: (bundleID: String, tabID: String, title: String)?
+    private var tabTimer: Timer?
+
+    /// While a Chromium browser is playing, keep noting which tab the sound comes from.
+    private func updateTabTracking() {
+        let tracking = isPlaying && bundleID.map { DistractionGuard.browsers[$0] == "chrome" } == true
+        if tracking, tabTimer == nil {
+            let t = Timer(timeInterval: 4, repeats: true) { [weak self] _ in self?.notePlayingTab() }
+            RunLoop.main.add(t, forMode: .common)
+            tabTimer = t
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.notePlayingTab() }
+        } else if !tracking, let timer = tabTimer {
+            timer.invalidate()
+            tabTimer = nil
+        }
+    }
+
+    private func notePlayingTab() {
+        guard isPlaying, let id = bundleID, DistractionGuard.browsers[id] == "chrome" else { return }
+        let known = rememberedTab
+        Self.scriptQueue.async { [weak self] in
+            let tabs = AudibleTab.playing(bundleID: id)
+            guard tabs.count == 1 else {
+                if tabs.count > 1 { Diagnostics.note("source: \(tabs.count) tabs are playing sound; not remembering one") }
+                return
+            }
+            // Same tab as last time: nothing to look up.
+            if known?.bundleID == id, known?.title == tabs[0].name { return }
+            guard let tabID = BrowserTab.tabID(bundleID: id, accessibilityName: tabs[0].name) else {
+                Diagnostics.note("source: saw the playing tab but couldn't get its id")
+                return
+            }
+            DispatchQueue.main.async {
+                self?.rememberedTab = (id, tabID, tabs[0].name)
+                Diagnostics.note("source: remembered the playing tab (\(tabID))")
+            }
+        }
+    }
 }
 
 /// Finds the browser tab a track is playing in and brings it forward. The tab titles are read
 /// and matched here on the Mac; nothing about them is kept or sent anywhere.
 enum BrowserTab {
+    /// Selects the tab with this id (Chrome, Brave, Edge, Arc), wherever it is.
+    static func reveal(bundleID id: String, tabID: String) -> Bool {
+        guard Int(tabID) != nil else { return false }
+        let script = """
+        tell application id "\(id)"
+            repeat with w in windows
+                set i to 0
+                repeat with t in tabs of w
+                    set i to i + 1
+                    if (id of t as text) is "\(tabID)" then
+                        try
+                            set minimized of w to false
+                        end try
+                        try
+                            set active tab index of w to i
+                        on error
+                            tell t to select
+                        end try
+                        set index of w to 1
+                        activate
+                        return "found"
+                    end if
+                end repeat
+            end repeat
+        end tell
+        return "missing"
+        """
+        return run(script) == "found"
+    }
+
+    /// The id of the tab whose title starts this accessibility name (Chrome appends notes such as
+    /// "- Audio playing" to it). Nil when no tab fits, or two different tabs fit equally well.
+    static func tabID(bundleID id: String, accessibilityName name: String) -> String? {
+        let script = """
+        set out to ""
+        set sep to tab
+        set nl to linefeed
+        tell application id "\(id)"
+            repeat with w in windows
+                try
+                    repeat with t in tabs of w
+                        set out to out & (id of t as text) & sep & (title of t) & nl
+                    end repeat
+                end try
+            end repeat
+        end tell
+        return out
+        """
+        guard let listing = run(script) else { return nil }
+        var best: (id: String, length: Int)?
+        var tie = false
+        for line in listing.split(separator: "\n") {
+            let parts = line.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { continue }
+            let title = String(parts[1])
+            guard !title.isEmpty, name.hasPrefix(title) else { continue }
+            if title.count > (best?.length ?? 0) {
+                best = (String(parts[0]), title.count)
+                tie = false
+            } else if title.count == best?.length {
+                tie = true
+            }
+        }
+        return tie ? nil : best?.id
+    }
+
     static func reveal(bundleID id: String, kind: String, clues: [String]) -> Bool {
         let safari = kind == "safari"
         let list = """
@@ -411,19 +541,8 @@ enum BrowserTab {
         var title: String
     }
 
-    /// Sites that play video or music, for when the tab title doesn't name what's playing.
-    private static let mediaSites = [
-        "youtube.com", "youtu.be", "music.youtube.com", "crunchyroll.com", "netflix.com", "twitch.tv",
-        "soundcloud.com", "open.spotify.com", "music.apple.com", "tv.apple.com", "primevideo.com",
-        "amazon.com", "disneyplus.com", "hulu.com", "max.com", "hbomax.com", "peacocktv.com",
-        "paramountplus.com", "vimeo.com", "bandcamp.com", "pandora.com", "deezer.com", "tidal.com",
-        "audible.com", "podcasts.google.com", "pocketcasts.com", "dailymotion.com", "kick.com",
-        "funimation.com", "hidive.com", "nebula.tv", "bilibili.com",
-    ]
-
     /// The tab whose title holds the track title, then the album or show, then the artist; then the tab
-    /// sharing most of the track title's words; then a tab on a video or music site, preferring one that's
-    /// showing in its window. Case, accents and punctuation are ignored.
+    /// sharing most of the track title's words. Case, accents and punctuation are ignored.
     static func bestTab(_ tabs: [Tab], clues: [String]) -> (window: Int, tab: Int)? {
         let titles = tabs.map { normalized($0.title) }
         for clue in clues.map(normalized) where clue.count >= 3 {
@@ -441,11 +560,6 @@ enum BrowserTab {
             }
             if let best { return (tabs[best.index].window, tabs[best.index].tab) }
         }
-        let media = tabs.filter { tab in mediaSites.contains { tab.host == $0 || tab.host.hasSuffix("." + $0) } }
-        if let pick = media.first(where: \.shown) ?? media.first {
-            Diagnostics.note("source: matched by site among \(media.count) media tabs")
-            return (pick.window, pick.tab)
-        }
         return nil
     }
 
@@ -456,7 +570,7 @@ enum BrowserTab {
     }
 
     /// Runs a script with osascript: safe off the main thread, and it reports why it failed.
-    private static func run(_ source: String) -> String? {
+    static func run(_ source: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         process.arguments = ["-e", source]
@@ -472,5 +586,123 @@ enum BrowserTab {
             return nil
         }
         return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .newlines)
+    }
+}
+
+/// Finds the tab a Chromium browser marks as playing sound (the speaker icon), through Accessibility.
+/// Chrome names that tab "<title> - Audio playing" for screen readers, which pins down the exact tab
+/// even when its title says nothing about what's playing.
+enum AudibleTab {
+    private static let marker = try! NSRegularExpression(pattern: "\\s*[-–]\\s*(audio playing|playing audio)\\b", options: .caseInsensitive)
+
+    struct Tab {
+        let window: AXUIElement
+        let element: AXUIElement
+        /// The page title, without Chrome's notes.
+        let title: String
+        /// The whole accessibility name, notes included.
+        var name: String = ""
+    }
+
+    /// Every tab currently marked as playing sound, in every window Accessibility can see.
+    static func playing(bundleID id: String) -> [Tab] {
+        guard AXIsProcessTrusted(),
+              let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else { return [] }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 1)
+        var found: [Tab] = []
+        for window in children(root, attribute: kAXWindowsAttribute) {
+            var inWindow: [Tab] = []
+            collect(window, window: window, depth: 0, into: &inWindow)
+            // Full-screen Chrome shows a second copy of the tab strip: the same tab can appear twice.
+            var seen = Set<String>()
+            found += inWindow.filter { seen.insert($0.title).inserted }
+        }
+        return found
+    }
+
+    /// Selects the playing tab (the one best matching the track when several are) and brings its window forward.
+    static func reveal(bundleID id: String, clues: [String]) -> Bool {
+        let tabs = playing(bundleID: id)
+        guard !tabs.isEmpty else { return false }
+        var pick = tabs[0]
+        if tabs.count > 1 {
+            let listed = tabs.enumerated().map { (window: 1, tab: $0.offset, title: $0.element.title) }
+            let candidates = listed.map { BrowserTab.Tab(window: $0.window, tab: $0.tab, shown: false, host: "", title: $0.title) }
+            if let best = BrowserTab.bestTab(candidates, clues: clues) { pick = tabs[best.tab] }
+        }
+        AXUIElementPerformAction(pick.element, kAXPressAction as CFString)
+        AXUIElementSetAttributeValue(pick.window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        AXUIElementPerformAction(pick.window, kAXRaiseAction as CFString)
+        AXUIElementSetAttributeValue(pick.window, kAXMainAttribute as CFString, kCFBooleanTrue)
+        DispatchQueue.main.async {
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.activate()
+        }
+        return true
+    }
+
+    /// Diagnostics: the tab strip as Accessibility reports it.
+    static func describe(bundleID id: String) -> [String] {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else { return ["no \(id)"] }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        var lines: [String] = []
+        for window in children(root, attribute: kAXWindowsAttribute) {
+            var tabs: [Tab] = []
+            collectAll(window, depth: 0, into: &tabs, window: window)
+            let marked = tabs.filter { marker.firstMatch(in: $0.title, range: NSRange($0.title.startIndex..., in: $0.title)) != nil }
+            lines.append("window: \(tabs.count) tabs, \(marked.count) marked as playing sound")
+        }
+        let playingNow = playing(bundleID: id)
+        lines.append("playing tabs: \(playingNow.count): " + playingNow.map { "'\($0.title)' (\(string($0.element, kAXRoleAttribute) ?? "?")/\(string($0.element, kAXSubroleAttribute) ?? "-"))" }.joined(separator: ", "))
+        return lines
+    }
+
+    // MARK: Walking the window
+
+    private static let skipped: Set<String> = ["AXWebArea", "AXScrollArea", "AXTable", "AXOutline", "AXList"]
+
+    private static func collect(_ element: AXUIElement, window: AXUIElement, depth: Int, into found: inout [Tab]) {
+        guard depth < 14 else { return }
+        let role = string(element, kAXRoleAttribute) ?? ""
+        if skipped.contains(role) { return }
+        if role == "AXRadioButton" || role == "AXTab" {
+            for attribute in [kAXTitleAttribute, kAXDescriptionAttribute, "AXHelp"] {
+                guard let text = string(element, attribute) else { continue }
+                let range = NSRange(text.startIndex..., in: text)
+                if let match = marker.firstMatch(in: text, range: range), let cut = Range(match.range, in: text) {
+                    found.append(Tab(window: window, element: element, title: String(text[..<cut.lowerBound]), name: text))
+                    return
+                }
+            }
+            return
+        }
+        for child in children(element, attribute: kAXChildrenAttribute) {
+            collect(child, window: window, depth: depth + 1, into: &found)
+        }
+    }
+
+    private static func collectAll(_ element: AXUIElement, depth: Int, into tabs: inout [Tab], window: AXUIElement) {
+        guard depth < 14 else { return }
+        let role = string(element, kAXRoleAttribute) ?? ""
+        if skipped.contains(role) { return }
+        if role == "AXRadioButton" || role == "AXTab" {
+            tabs.append(Tab(window: window, element: element, title: string(element, kAXTitleAttribute) ?? ""))
+            return
+        }
+        for child in children(element, attribute: kAXChildrenAttribute) {
+            collectAll(child, depth: depth + 1, into: &tabs, window: window)
+        }
+    }
+
+    private static func children(_ element: AXUIElement, attribute: String) -> [AXUIElement] {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return [] }
+        return (value as? [AXUIElement]) ?? []
+    }
+
+    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return value as? String
     }
 }

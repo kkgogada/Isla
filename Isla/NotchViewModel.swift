@@ -85,6 +85,23 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var capturing = false
     /// A full-screen app is in front: nothing drops out of the island unless you go to it.
     @Published var suppressed = false
+    /// Hidden mode: the island shows nothing and reacts to nothing until the notch is double-clicked.
+    @Published var hidden = Prefs.bool(Prefs.hiddenMode) {
+        didSet {
+            guard hidden != oldValue else { return }
+            UserDefaults.standard.set(hidden, forKey: Prefs.hiddenMode)
+            if hidden {
+                sneakWork?.cancel()
+                bannerWork?.cancel()
+                levelWork?.cancel()
+                sneak = nil
+                deviceBanner = nil
+                level = nil
+            }
+        }
+    }
+    /// Lets the result of something you just did yourself (a quick capture) show even in hidden mode.
+    private var bypassQuiet = false
     @Published private var chosenSource: PlayerSource?
     /// Size of the hardware notch (or of the stand-in pill on displays without one).
     @Published var notchSize = CGSize(width: 190, height: 32)
@@ -191,7 +208,7 @@ final class NotchViewModel: ObservableObject {
     var showsDownload: Bool { downloads.isActive && Prefs.bool(Prefs.downloadIndicator) }
 
     var hasActivity: Bool {
-        guard !suppressed else { return false }
+        guard !suppressed, !hidden else { return false }
         return showsMusic || timer.isRunning || upcomingEvent != nil || showsDownload
     }
     var earWidth: CGFloat { notchSize.height + 12 }
@@ -213,7 +230,7 @@ final class NotchViewModel: ObservableObject {
             width = max(width, notchSize.width + earWidth * 2 + 36)
             height += 34
         }
-        if isHovering {
+        if isHovering, !hidden {
             width += 12
             height += 4
         }
@@ -270,6 +287,11 @@ final class NotchViewModel: ObservableObject {
     func pointerEntered(draggingFiles: Bool) {
         closeWork?.cancel()
         guard !isHovering else { return }
+        if hidden, state == .closed {
+            // Hidden: no bounce, no haptic, no opening. Only a double-click opens it.
+            isHovering = true
+            return
+        }
         withAnimation(NotchViewModel.bounce) { isHovering = true }
         guard state == .closed, !capturing else { return }
 
@@ -320,6 +342,8 @@ final class NotchViewModel: ObservableObject {
         guard capturing else { return }
         withAnimation(NotchViewModel.spring) { capturing = false }
         guard let text else { return }
+        bypassQuiet = true
+        defer { bypassQuiet = false }
         // Every capture goes to Obsidian. One with a time or date also goes on the calendar,
         // and one with a clock time comes back in the notch as a reminder too.
         let problem = capture.save(text)
@@ -374,7 +398,7 @@ final class NotchViewModel: ObservableObject {
 
     /// The large connection banner (earbuds with per-bud battery, keyboards, speakers…).
     func showDevice(_ device: ConnectedDevice, duration: TimeInterval = 5) {
-        guard state == .closed, !capturing, !suppressed else { return }
+        guard state == .closed, !capturing, !suppressed, !hidden else { return }
         bannerWork?.cancel()
         sneakWork?.cancel()
         withAnimation(NotchViewModel.bounce) {
@@ -399,7 +423,7 @@ final class NotchViewModel: ObservableObject {
 
     /// The volume / brightness bar. Shown even over a full-screen app, since you asked for it.
     func showLevel(_ value: LevelHUD) {
-        guard state == .closed, !capturing, deviceBanner == nil else { return }
+        guard state == .closed, !capturing, deviceBanner == nil, !hidden else { return }
         levelWork?.cancel()
         if level == nil {
             withAnimation(NotchViewModel.bounce) { level = value }
@@ -416,7 +440,8 @@ final class NotchViewModel: ObservableObject {
     /// Returns false if the banner couldn't be shown right now (island open, or busy).
     @discardableResult
     func showSneak(_ content: SneakContent, duration: TimeInterval = 2.6, evenInFullScreen: Bool = false) -> Bool {
-        guard state == .closed, deviceBanner == nil, !capturing, evenInFullScreen || !suppressed else { return false }
+        guard state == .closed, deviceBanner == nil, !capturing,
+              bypassQuiet || (!hidden && (evenInFullScreen || !suppressed)) else { return false }
         sneakWork?.cancel()
         withAnimation(NotchViewModel.spring) { sneak = content }
         let work = DispatchWorkItem { [weak self] in

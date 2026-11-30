@@ -351,7 +351,7 @@ final class NotchWindowController {
         scrollAcross += inverted ? event.scrollingDeltaX : -event.scrollingDeltaX
 
         if model.state == .closed {
-            if scrollTotal > 24 {
+            if scrollTotal > 24, !model.hidden {
                 scrollConsumed = true
                 model.open()
             }

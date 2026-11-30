@@ -129,13 +129,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return false }
             switch key {
             case .volumeUp, .volumeDown, .mute:
-                guard Prefs.bool(Prefs.levelHUD) else { return false }
+                // Hidden mode leaves these keys to macOS, so its own overlay shows as usual.
+                guard Prefs.bool(Prefs.levelHUD), !self.model.hidden else { return false }
                 let direction: Bool? = key == .mute ? nil : key == .volumeUp
                 guard let level = SystemAudio.apply(up: direction, fine: fine) else { return false }
                 self.model.showLevel(level)
                 return true
             case .brightnessUp, .brightnessDown:
-                guard Prefs.bool(Prefs.levelHUD),
+                guard Prefs.bool(Prefs.levelHUD), !self.model.hidden,
                       let level = DisplayBrightness.apply(up: key == .brightnessUp, fine: fine) else { return false }
                 self.model.showLevel(level)
                 return true
@@ -181,6 +182,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Reminders: captured lines with a time drop back out of the notch when due. If the
         // island is busy (open, or showing something else), they wait and retry.
         model.addReminder = { [reminders] text, due in reminders.add(text, due: due) }
+        audiobooks.concealed = model.hidden
+        model.$hidden.removeDuplicates().sink { [weak self] hidden in
+            self?.audiobooks.concealed = hidden
+            Diagnostics.note("hidden mode: \(hidden)")
+        }.store(in: &bag)
         model.removeReminder = { [reminders] reminder in reminders.remove(reminder) }
         reminders.fired.sink { [weak self] reminder in
             self?.reminderQueue.append(reminder)
@@ -232,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             status: { [weak self] in
                 guard let self else { return [] }
                 var lines: [String] = self.notch.diagnosticLines()
-                lines.append("state \(self.model.state) hovering \(self.model.isHovering) tab \(self.model.tab) notch \(self.model.notchSize) physical \(self.model.hasPhysicalNotch) size \(self.model.currentSize)")
+                lines.append("hidden \(self.model.hidden) | state \(self.model.state) hovering \(self.model.isHovering) tab \(self.model.tab) notch \(self.model.notchSize) physical \(self.model.hasPhysicalNotch) size \(self.model.currentSize)")
                 lines.append("media title '\(self.media.title)' artist '\(self.media.artist)' playing \(self.media.isPlaying) duration \(self.media.duration) elapsed \(self.media.elapsed()) app \(self.media.bundleID ?? "-") artwork \(self.media.artwork != nil) island \(self.media.showInIsland) missing \(self.media.adapterMissing)")
                 lines.append("battery \(self.battery.hasBattery) \(self.battery.percent)% plugged \(self.battery.isPluggedIn) | calendar authorized \(self.calendar.authorized) events \(self.calendar.events.count) | calendars \(self.calendar.hasCalendars) | weather \(self.weather.status) \(String(describing: self.weather.reading?.temperature)) | shelf \(self.shelf.items.count)")
                 lines.append("books \(self.audiobooks.status) count \(self.audiobooks.books.count) current '\(self.audiobooks.current?.title ?? "-")' chapters \(self.audiobooks.chapters.count) at \(self.audiobooks.chapterIndex) time \(Int(self.audiobooks.time)) playing \(self.audiobooks.isPlaying) speed \(self.audiobooks.speed)")
@@ -298,6 +304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.open(tab: NotchTab(rawValue: argument) ?? .home)
         case "close":
             model.close()
+        case "hidden":
+            model.hidden = argument != "off"
         case "book":
             if let index = Int(argument), audiobooks.books.indices.contains(index) {
                 audiobooks.select(audiobooks.books[index], autoplay: false)
@@ -322,6 +330,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let lines = ScreenshotWatcher.describeLocation()
                 DispatchQueue.main.async { lines.forEach(Diagnostics.note) }
             }
+        case "tabstrip":
+            let id = argument.isEmpty ? "com.google.Chrome" : argument
+            DispatchQueue.global().async {
+                let lines = AudibleTab.describe(bundleID: id)
+                DispatchQueue.main.async { lines.forEach { Diagnostics.note("tabstrip: " + $0) } }
+            }
+        case "openremembered":
+            media.openRememberedTab()
         case "opensource":
             Diagnostics.note("source: \(media.bundleID ?? "none") '\(media.title)'")
             media.openSourceApp()
@@ -558,6 +574,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.close()
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(
+                model: model,
                 calendar: calendar,
                 audiobooks: audiobooks,
                 capture: capture,
@@ -579,6 +596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 // MARK: - Settings
 
 struct SettingsView: View {
+    @ObservedObject var model: NotchViewModel
     @ObservedObject var calendar: CalendarService
     @ObservedObject var audiobooks: AudiobookService
     @ObservedObject var capture: CaptureService
@@ -616,6 +634,12 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Hidden mode") {
+                Toggle("Hide Isla until the notch is double-clicked", isOn: $model.hidden)
+                Text("Nothing shows beside or below the notch, and hovering, clicking once or swiping does nothing. Double-click the notch to open Isla; it hides again when you leave. Audio keeps playing, the play key still works, and audiobooks stay out of Control Center's Now Playing. Reminders wait until hidden mode is off. Quick capture (⌃⌥Space) still works.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Section("Opening") {
                 Toggle("Open when the pointer rests on the notch", isOn: $hoverToOpen)
                 if hoverToOpen {

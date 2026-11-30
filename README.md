@@ -19,7 +19,8 @@ menu bar icons.
   hidden or removed from the list without touching the files. BookPlayer itself is never opened or changed.
 - **One source at a time**: starting any audio pauses the others, inside Isla and out.
 - **Go to the source**: clicking the artwork or title opens Isla's Spotify or Audiobooks tab, or brings
-  the browser tab or app that's playing to the front.
+  the app that's playing to the front. For Chromium browsers it selects the exact tab the sound is
+  coming from.
 - **Play key**: resumes whatever played last, or Spotify's daylist when nothing has.
 - **Volume and brightness**: the keyboard keys show a bar in the notch in place of the system overlay.
 
@@ -46,6 +47,8 @@ menu bar icons.
 - **Downloads**: an indicator and size while a browser download is running.
 - **Battery**: charger and low-battery alerts.
 - **Full screen**: nothing drops out of the island while a full-screen app is in front.
+- **Hidden mode**: Isla shows nothing and ignores hovering, single clicks and swipes until the notch is
+  double-clicked. Audio keeps playing, and audiobooks stay out of Control Center's Now Playing.
 
 ## Requirements
 
@@ -92,8 +95,11 @@ weather lookup (Open-Meteo, by location or city).
   DisplayServices framework. A macOS update can break either.
 - The Spotify tab drives Spotify's own web player page, so changes to that page can break its controls.
   It needs a Spotify account and follows Spotify's terms like any browser would.
-- Finding the playing browser tab matches the track title against tab titles. It works for Chrome,
-  Brave, Edge, Arc and Safari, and falls back to bringing the browser forward.
+- Finding the playing browser tab uses the tab Chrome, Brave, Edge or Arc marks as playing sound (read
+  through Accessibility), and remembers it for when the audio is paused. Safari, and audio Isla never
+  saw playing, fall back to matching the track title against tab titles, then to bringing the browser forward.
+- Hidden mode hides Isla itself. macOS can still show Isla in Activity Monitor, and the Spotify tab's
+  audio in Control Center's Now Playing.
 - Dates in captures are read with macOS's own date detection, so unusual phrasing may be missed or
   misread. Every calendar event Isla adds can be undone from the notch.
 

@@ -731,8 +731,19 @@ final class AudiobookService: ObservableObject {
         }
     }
 
+    /// Hidden mode: tell macOS nothing, so the book doesn't appear in Control Center's Now Playing.
+    var concealed = false {
+        didSet { if concealed != oldValue { publishNowPlaying() } }
+    }
+
     private func publishNowPlaying() {
         guard commandsRegistered else { return }
+        if concealed {
+            let center = MPNowPlayingInfoCenter.default()
+            center.nowPlayingInfo = nil
+            center.playbackState = .stopped
+            return
+        }
         guard let book = current else {
             // Nothing loaded yet: stay registered so the play key reaches Isla, not Music.
             let center = MPNowPlayingInfoCenter.default()

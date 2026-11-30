@@ -74,8 +74,12 @@ struct NotchRootView: View {
         .clipShape(shape)
         .shadow(color: .black.opacity(isOpen ? 0.45 : 0), radius: 16, y: 8)
         .contentShape(Rectangle())
+        // On a display without a notch, hidden mode makes the stand-in pill invisible too.
+        .opacity(model.hidden && !isOpen && !model.hasPhysicalNotch && !model.capturing && model.sneak == nil ? 0.02 : 1)
         .onTapGesture {
-            if !isOpen, !model.capturing { model.open() }
+            // Hidden mode opens on a double-click only.
+            let clicks = NSApp.currentEvent?.clickCount ?? 1
+            if !isOpen, !model.capturing, !model.hidden || clicks >= 2 { model.open() }
         }
         .onDrop(of: [UTType.fileURL], isTargeted: $model.dropTargeted) { providers in
             model.shelf.add(providers: providers)
@@ -453,6 +457,20 @@ struct OpenView: View {
                 .fixedSize()
                 .help("\(battery.percent)%")
             }
+
+            Button {
+                model.hidden.toggle()
+            } label: {
+                Image(systemName: model.hidden ? "eye.slash.fill" : "eye")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(model.hidden ? Color.orange : Color.white.opacity(0.6))
+                    .frame(width: 24, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(IslandButtonStyle())
+            .help(model.hidden
+                  ? "Hidden mode is on: Isla shows nothing until you double-click the notch. Click to turn off."
+                  : "Hidden mode: show nothing until the notch is double-clicked")
 
             Button {
                 model.beginCapture()

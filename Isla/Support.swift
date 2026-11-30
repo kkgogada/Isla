@@ -4,6 +4,7 @@ import SwiftUI
 /// UserDefaults keys shared by the settings window and the notch.
 enum Prefs {
     static let hoverToOpen = "hoverToOpen"
+    static let hiddenMode = "hiddenMode"
     static let hoverDelay = "hoverDelay"
     static let haptics = "haptics"
     static let trackPeek = "trackPeek"
