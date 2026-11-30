@@ -336,6 +336,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let lines = AudibleTab.describe(bundleID: id)
                 DispatchQueue.main.async { lines.forEach { Diagnostics.note("tabstrip: " + $0) } }
             }
+        case "snapshot":
+            Diagnostics.snapshotRequested = true
+        case "opentest":
+            // Opens and closes a few times at uneven intervals, timing main-thread stalls during each open.
+            let tab = NotchTab(rawValue: argument) ?? .home
+            for i in 0..<6 {
+                let at = Double(i) * 2.37 + 0.4
+                DispatchQueue.main.asyncAfter(deadline: .now() + at) { [weak self] in
+                    HitchProbe.measure("open \(tab.rawValue) #\(i + 1)")
+                    self?.model.open(tab: tab)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + at + 1.3) { [weak self] in self?.model.close() }
+            }
         case "openremembered":
             media.openRememberedTab()
         case "opensource":

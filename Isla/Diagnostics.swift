@@ -7,7 +7,9 @@ enum Diagnostics {
         // Set ISLA_DIAGNOSTICS_DIR in Config/Local.xcconfig (or the environment) to turn this on for Xcode runs.
         let configured = (Bundle.main.object(forInfoDictionaryKey: "ISLADiagnosticsDirectory") as? String) ?? ""
         let override = ProcessInfo.processInfo.environment["ISLA_DIAGNOSTICS_DIR"] ?? configured
-        if !override.isEmpty, !override.hasPrefix("$(") {
+        // The installed copy never runs diagnostics, whatever the build was configured with.
+        let installed = Bundle.main.bundlePath.hasPrefix("/Applications/")
+        if !override.isEmpty, !override.hasPrefix("$("), !installed {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
         let folder = Bundle.main.bundleURL.deletingLastPathComponent()
@@ -17,6 +19,8 @@ enum Diagnostics {
 
     static var isEnabled: Bool { directory != nil }
 
+    /// Set by the "snapshot" command: write isla-snapshot.png on the next tick.
+    static var snapshotRequested = false
     private static var notes: [String] = []
     private static var timer: Timer?
 
@@ -46,11 +50,38 @@ enum Diagnostics {
             lines += notes
             try? lines.joined(separator: "\n").write(
                 to: directory.appendingPathComponent("isla-status.txt"), atomically: false, encoding: .utf8)
-            if let png = snapshot() {
-                try? png.write(to: directory.appendingPathComponent("isla-snapshot.png"))
+            // Drawing the island into a picture is slow, so it happens only when asked for.
+            if snapshotRequested {
+                snapshotRequested = false
+                if let png = snapshot() {
+                    try? png.write(to: directory.appendingPathComponent("isla-snapshot.png"))
+                }
             }
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
 }
+
+/// Diagnostics: the longest time the main thread went without running, over a short window.
+enum HitchProbe {
+    static func measure(_ label: String, for duration: TimeInterval = 0.8) {
+        guard Diagnostics.isEnabled else { return }
+        let start = CACurrentMediaTime()
+        var last = start
+        var worst = 0.0
+        var over = 0
+        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { timer in
+            let now = CACurrentMediaTime()
+            worst = max(worst, now - last)
+            if now - last > 0.034 { over += 1 }
+            last = now
+            if now - start > duration {
+                timer.invalidate()
+                Diagnostics.note("\(label): longest stall \(Int(worst * 1000)) ms, \(over) stalls over 2 frames")
+            }
+        }
+        RunLoop.main.add(t, forMode: .common)
+    }
+}
+

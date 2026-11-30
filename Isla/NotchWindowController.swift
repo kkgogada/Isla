@@ -192,32 +192,42 @@ final class NotchWindowController {
     /// A full-screen Space is recognised by two things in the on-screen window list: the front app
     /// has a window filling the display below the notch, and the full-screen menu bar overlay exists.
     private func updateFullScreen() {
-        guard let screen = targetScreen else { return }
+        guard let screen = targetScreen, !fullScreenCheckRunning else { return }
         let frame = screen.frame
         let inset = Double(screen.safeAreaInsets.top)
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        var fillsDisplay = false
-        var overlayPresent = false
-        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        if let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] {
-            for info in list {
-                guard let bounds = info[kCGWindowBounds as String] as? [String: Any],
-                      let width = (bounds["Width"] as? NSNumber)?.doubleValue,
-                      let height = (bounds["Height"] as? NSNumber)?.doubleValue,
-                      abs(width - Double(frame.width)) < 2 else { continue }
-                let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? -1
-                let owner = info[kCGWindowOwnerName as String] as? String ?? ""
-                let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
-                if owner == "MenuBarAgent" { overlayPresent = true }
-                if layer == 0, pid == frontPID, height >= Double(frame.height) - inset - 2 { fillsDisplay = true }
+        fullScreenCheckRunning = true
+        // Listing every window on screen can take a while; keep it off the main thread.
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var fillsDisplay = false
+            var overlayPresent = false
+            let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+            if let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] {
+                for info in list {
+                    guard let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                          let width = (bounds["Width"] as? NSNumber)?.doubleValue,
+                          let height = (bounds["Height"] as? NSNumber)?.doubleValue,
+                          abs(width - Double(frame.width)) < 2 else { continue }
+                    let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? -1
+                    let owner = info[kCGWindowOwnerName as String] as? String ?? ""
+                    let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+                    if owner == "MenuBarAgent" { overlayPresent = true }
+                    if layer == 0, pid == frontPID, height >= Double(frame.height) - inset - 2 { fillsDisplay = true }
+                }
+            }
+            let fullScreen = fillsDisplay && overlayPresent
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.fullScreenCheckRunning = false
+                if self.model.suppressed != fullScreen {
+                    Diagnostics.note("fullscreen: \(fullScreen)")
+                    withAnimation(NotchViewModel.spring) { self.model.suppressed = fullScreen }
+                }
             }
         }
-        let fullScreen = fillsDisplay && overlayPresent
-        if model.suppressed != fullScreen {
-            Diagnostics.note("fullscreen: \(fullScreen)")
-            withAnimation(NotchViewModel.spring) { model.suppressed = fullScreen }
-        }
     }
+
+    private var fullScreenCheckRunning = false
 
     private func releaseKeyboard() {
         guard panel.isKeyWindow else { return }

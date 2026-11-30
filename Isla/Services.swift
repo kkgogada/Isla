@@ -288,23 +288,37 @@ final class CalendarService: ObservableObject {
     var hasCalendars: Bool { authorized && !store.calendars(for: .event).isEmpty }
 
     /// The rest of today's events, soonest first.
+    private let fetchQueue = DispatchQueue(label: "isla.calendar", qos: .userInitiated)
+
+    /// Reads the rest of today's events off the main thread, so opening the island never waits on it.
     func refresh() {
         guard authorized else { return }
-        let now = Date()
-        let calendar = Calendar.current
-        guard let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
-        let predicate = store.predicateForEvents(withStart: now, end: end, calendars: nil)
-        let upcoming = store.events(matching: predicate).sorted { $0.startDate < $1.startDate }
-        events = upcoming.prefix(3).enumerated().map { index, event in
-            DayEvent(
-                id: "\(event.eventIdentifier ?? "\(index)")-\(Int(event.startDate.timeIntervalSince1970))",
-                title: event.title ?? "Event",
-                start: event.startDate,
-                end: event.endDate,
-                isAllDay: event.isAllDay,
-                color: Color(nsColor: event.calendar.color),
-                joinURL: CalendarService.meetingLink(for: event)
-            )
+        let store = self.store
+        fetchQueue.async { [weak self] in
+            let now = Date()
+            let calendar = Calendar.current
+            guard let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
+            let predicate = store.predicateForEvents(withStart: now, end: end, calendars: nil)
+            let upcoming = store.events(matching: predicate).sorted { $0.startDate < $1.startDate }
+            let found = upcoming.prefix(3).enumerated().map { index, event in
+                DayEvent(
+                    id: "\(event.eventIdentifier ?? "\(index)")-\(Int(event.startDate.timeIntervalSince1970))",
+                    title: event.title ?? "Event",
+                    start: event.startDate,
+                    end: event.endDate,
+                    isAllDay: event.isAllDay,
+                    color: Color(nsColor: event.calendar.color),
+                    joinURL: CalendarService.meetingLink(for: event)
+                )
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // Publishing only real changes keeps the island from redrawing for nothing.
+                let same = self.events.count == found.count && zip(self.events, found).allSatisfy {
+                    $0.id == $1.id && $0.title == $1.title && $0.end == $1.end && $0.joinURL == $1.joinURL
+                }
+                if !same { self.events = found }
+            }
         }
     }
 }
