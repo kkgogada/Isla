@@ -23,6 +23,19 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     private var artworkURL = ""
     private var pollTimer: Timer?
     private var settleUntil = Date.distantPast
+    /// Until this time, the page starting to play is something Isla (so, you) asked for.
+    private var expectedStartUntil = Date.distantPast
+    private var lastPlayingAt = Date.distantPast
+    private var lastYield = Date.distantPast
+    /// Set by the app: true while you're looking at this page in the island.
+    var userPresent: () -> Bool = { false }
+    /// Set by the app: true while some other audio (a browser video, an audiobook) is playing.
+    var othersPlaying: () -> Bool = { false }
+    private(set) var debugState = ""
+
+    private func expectStart(for seconds: TimeInterval = 6) {
+        expectedStartUntil = max(expectedStartUntil, Date().addingTimeInterval(seconds))
+    }
 
     var hasTrack: Bool { !title.isEmpty }
 
@@ -103,8 +116,10 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var chosen = null;
         for (var i = 0; i < state.media.length; i++) {
           var element = state.media[i];
-          if (!element.paused && !element.ended) { return { element: element, playing: true }; }
-          if (!chosen) { chosen = element; }
+          // Muted or looping clips (previews, promo videos on the page) aren't the player.
+          var audible = !element.muted && element.volume > 0 && !element.loop;
+          if (!element.paused && !element.ended && audible) { return { element: element, playing: true }; }
+          if (!chosen && !element.loop) { chosen = element; }
         }
         return { element: chosen, playing: false };
       }
@@ -115,6 +130,8 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var meta = session && session.metadata;
         var now = current();
         var playing = now.playing || (session && session.playbackState === 'playing' && state.media.length === 0);
+        // When the site itself says it's paused, believe it, whatever clips are still moving on the page.
+        if (session && session.playbackState === 'paused') { playing = false; }
         var duration = 0, position = 0;
         if (state.position && isFinite(state.position.duration)) {
           duration = state.position.duration;
@@ -135,7 +152,11 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         return JSON.stringify({
           title: meta ? (meta.title || '') : '', artist: meta ? (meta.artist || '') : '', art: art,
           playing: !!playing, duration: duration, position: duration > 0 ? Math.min(position, duration) : position,
-          handlers: Object.keys(state.handlers)
+          handlers: Object.keys(state.handlers),
+          debug: 'session ' + (session ? session.playbackState : '-') + ' | ' + state.media.map(function (e) {
+            return e.tagName + (e.paused ? ' paused' : ' PLAYING') + (e.muted ? ' muted' : '') + (e.loop ? ' loop' : '')
+              + ' vol ' + e.volume + ' dur ' + (isFinite(e.duration) ? Math.round(e.duration) : '?');
+          }).join(', ')
         });
       };
       window.__islaAct = function (type, details) {
@@ -157,6 +178,11 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
           }
         }
         var now = current();
+        if (type === 'pause') {
+          var stopped = 0;
+          state.media.forEach(function (e) { if (!e.paused) { e.pause(); stopped++; } });
+          if (stopped) { return 'elements ' + stopped; }
+        }
         if (now.element && type === 'pause') { now.element.pause(); return 'element'; }
         if (now.element && type === 'play') { now.element.play(); return 'element'; }
         return 'none';
@@ -180,6 +206,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func resumeOrPlayDaylist() {
         guard !isPlaying else { return }
         loadIfNeeded()
+        expectStart(for: 45)
         pending = .resume(deadline: Date().addingTimeInterval(hasTrack ? 4 : 12))
         runPending()
     }
@@ -189,6 +216,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         park()
         startPolling()
         webView.load(URLRequest(url: WebPlayer.daylist))
+        expectStart(for: 35)
         pending = .playlist(deadline: Date().addingTimeInterval(25))
     }
 
@@ -253,7 +281,25 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                   let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
             let newTitle = info["title"] as? String ?? ""
             let newArtist = info["artist"] as? String ?? ""
-            let playing = (info["playing"] as? Bool ?? false) && Date() > self.settleUntil
+            var playing = (info["playing"] as? Bool ?? false) && Date() > self.settleUntil
+            self.debugState = info["debug"] as? String ?? ""
+            let now = Date()
+            if playing, !self.isPlaying {
+                // The page has started playing. If nobody asked for that (no command from Isla, the
+                // page isn't on screen, it wasn't just between tracks) and something else is playing,
+                // the page gives way: it never interrupts what you're listening to.
+                let asked = now < self.expectedStartUntil || self.userPresent()
+                    || now.timeIntervalSince(self.lastPlayingAt) < 10
+                if !asked, self.othersPlaying() {
+                    playing = false
+                    if now.timeIntervalSince(self.lastYield) > 2 {
+                        self.lastYield = now
+                        Diagnostics.note("web: page started by itself while other audio is playing; pausing it (\(self.debugState))")
+                        self.act("pause")
+                    }
+                }
+            }
+            if playing { self.lastPlayingAt = now }
             let newDuration = (info["duration"] as? NSNumber)?.doubleValue ?? 0
             if self.title != newTitle { self.title = newTitle }
             if self.artist != newArtist { self.artist = newArtist }
@@ -298,15 +344,30 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     }
 
     func togglePlayPause() {
+        Diagnostics.note("web: togglePlayPause (was \(isPlaying ? "playing" : "paused"))")
+        if !isPlaying { expectStart() }
         act(isPlaying ? "pause" : "play")
         positionBase = elapsed()
         positionStamp = Date()
         isPlaying.toggle()
     }
 
-    func next() { act("nexttrack") }
+    func next() {
+        expectStart()
+        act("nexttrack")
+    }
 
-    func previous() { act("previoustrack") }
+    func previous() {
+        expectStart()
+        act("previoustrack")
+    }
+
+    /// Diagnostics: press the page's own play button without Isla "asking", as if it started itself.
+    func simulateSelfStart() {
+        webView.evaluateJavaScript("(function(){var b=document.querySelector('[data-testid=\"control-button-playpause\"]'); if(b){b.click(); return 'clicked';} return 'no button';})()") { result, _ in
+            Diagnostics.note("web: simulated self-start -> \(String(describing: result))")
+        }
+    }
 
     func seek(to seconds: Double) {
         act("seekto", details: "{seekTime: \(seconds)}")
@@ -333,8 +394,11 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     func pause() {
         guard hasLoaded, isPlaying else { return }
+        Diagnostics.note("web: pause()")
         act("pause")
         isPlaying = false
+        expectedStartUntil = .distantPast
+        lastPlayingAt = .distantPast
         // The page takes a moment to stop; don't read that lag as "started playing again".
         settleUntil = Date().addingTimeInterval(3)
     }

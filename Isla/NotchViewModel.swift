@@ -154,7 +154,9 @@ final class NotchViewModel: ObservableObject {
 
         // The Home card follows whichever source most recently started playing.
         media.$isPlaying.removeDuplicates().sink { [weak self] playing in
-            guard let self, playing, !self.systemIsIsla else { return }
+            // macOS reports Isla's own audio a moment before it says whose it is; that isn't another app.
+            guard let self, playing, !self.systemIsIsla,
+                  !self.audiobooks.isPlaying, !self.spotify.isPlaying else { return }
             self.chosenSource = .system
         }.store(in: &bag)
         audiobooks.$isPlaying.removeDuplicates().sink { [weak self] playing in

@@ -125,7 +125,9 @@ final class NowPlayingService: ObservableObject {
             let payload = root["payload"] as? [String: Any]
         else { return }
         let isDiff = (root["diff"] as? Bool) ?? false
-        Diagnostics.note("adapter update diff=\(isDiff) keys=\(payload.keys.sorted().joined(separator: ","))")
+        if payload.keys.contains("playing") || payload.keys.contains("bundleIdentifier") {
+            Diagnostics.note("adapter: playing=\(String(describing: payload["playing"])) app=\(String(describing: payload["bundleIdentifier"]))")
+        }
 
         if !isDiff { state.removeAll() }
         for (key, value) in payload {
@@ -249,6 +251,7 @@ final class NowPlayingService: ObservableObject {
 
     private func run(_ arguments: [String]) {
         guard let script = scriptPath, let lib = libraryPath else { return }
+        Diagnostics.note("media: command \(arguments.joined(separator: " "))")
         commandQueue.async {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")

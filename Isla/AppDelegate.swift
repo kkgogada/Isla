@@ -70,6 +70,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // One audio at a time: whichever source starts last pauses all the others, including
         // apps outside Isla (a browser tab, Music…).
         audiobooks.willPlay = { [weak self] in self?.pauseOthers(except: .books) }
+        spotify.userPresent = { [weak self] in
+            guard let self else { return false }
+            return self.model.state == .open && self.model.tab == .spotify
+        }
+        spotify.othersPlaying = { [weak self] in
+            guard let self else { return false }
+            let outside = self.media.isPlaying && self.media.bundleID != nil
+                && self.media.bundleID != Bundle.main.bundleIdentifier
+            return outside || self.audiobooks.isPlaying
+        }
         spotify.$isPlaying
             .removeDuplicates()
             .sink { [weak self] playing in
@@ -92,19 +102,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model.open(tab: self.audiobooks.isPlaying ? .books : .spotify)
         }
         // Media keys: remember which of Isla's players ran last, and send the play key there.
-        audiobooks.$isPlaying.removeDuplicates().sink { playing in
+        audiobooks.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] playing in
+            self?.lastIslaActivity = Date()
             if playing { UserDefaults.standard.set("books", forKey: Prefs.lastSource) }
         }.store(in: &bag)
-        spotify.$isPlaying.removeDuplicates().sink { playing in
+        spotify.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] playing in
+            self?.lastIslaActivity = Date()
             if playing { UserDefaults.standard.set("spotify", forKey: Prefs.lastSource) }
         }.store(in: &bag)
-        audiobooks.onRemotePlay = { [weak self] in self?.resumeLastPlayed() }
+        media.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] _ in
+            guard let self, self.media.bundleID != Bundle.main.bundleIdentifier else { return }
+            self.lastOutsideActivity = Date()
+        }.store(in: &bag)
+        audiobooks.onRemotePlay = { [weak self] in
+            Diagnostics.note("remote: play")
+            self?.resumeLastPlayed()
+        }
         audiobooks.onRemotePause = { [weak self] in
             guard let self else { return }
+            Diagnostics.note("remote: pause")
             if self.audiobooks.isPlaying { self.audiobooks.pause() } else { self.spotify.pause() }
         }
         audiobooks.onRemoteToggle = { [weak self] in
             guard let self else { return }
+            Diagnostics.note("remote: toggle")
             if self.audiobooks.isPlaying {
                 self.audiobooks.pause()
             } else if self.spotify.isPlaying {
@@ -141,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.model.showLevel(level)
                 return true
             case .play:
+                Diagnostics.note("play key pressed")
                 if self.audiobooks.isPlaying {
                     self.audiobooks.pause()
                     return true
@@ -152,7 +174,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Something outside Isla is playing, or is paused and still the current player
                 // (a browser video, say): leave the key to macOS.
                 let outsideIsla = self.media.hasTrack && self.media.bundleID != Bundle.main.bundleIdentifier
-                if self.media.isPlaying || outsideIsla { return false }
+                if self.media.isPlaying { return false }
+                // Both Isla and another app have something paused: the key goes to whichever you
+                // were listening to most recently.
+                if outsideIsla, self.lastOutsideActivity >= self.lastIslaActivity { return false }
                 self.resumeLastPlayed()
                 return true
             case .next:
@@ -244,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 lines.append("books \(self.audiobooks.status) count \(self.audiobooks.books.count) current '\(self.audiobooks.current?.title ?? "-")' chapters \(self.audiobooks.chapters.count) at \(self.audiobooks.chapterIndex) time \(Int(self.audiobooks.time)) playing \(self.audiobooks.isPlaying) speed \(self.audiobooks.speed)")
                 lines.append("mediaKeys active \(self.mediaKeys.isActive)")
                 lines.append("focus \(self.focus.isActive) shortcutProblem \(self.focus.shortcutProblem) | vault \(self.capture.vaultPath ?? "-") | clipboard \(self.clipboard.items.count) | download \(self.downloads.sizeText) | upcoming \(self.model.upcomingEvent?.title ?? "-")")
-                lines.append("sources \(self.model.sources) active \(String(describing: self.model.activeSource)) banner \(self.model.deviceBanner?.name ?? "-") | spotify track '\(self.spotify.title)' by '\(self.spotify.artist)' playing \(self.spotify.isPlaying) dur \(Int(self.spotify.duration))")
+                lines.append("sources \(self.model.sources) active \(String(describing: self.model.activeSource)) banner \(self.model.deviceBanner?.name ?? "-") | spotify track '\(self.spotify.title)' by '\(self.spotify.artist)' playing \(self.spotify.isPlaying) dur \(Int(self.spotify.duration)) | \(self.spotify.debugState)")
                 lines.append("web loaded \(self.spotify.hasLoaded) loading \(self.spotify.isLoading) url \(self.spotify.hasLoaded ? (self.spotify.webView.url?.absoluteString ?? "-") : "-") failure \(self.spotify.failure ?? "-") probe \(self.spotify.protectedPlayback) | timer \(self.timer.isRunning)")
                 return lines
             },
@@ -266,6 +291,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var lastIslaStart = Date.distantPast
+    /// When one of Isla's players, or an app outside Isla, last started or stopped.
+    private var lastIslaActivity = Date.distantPast
+    private var lastOutsideActivity = Date.distantPast
 
     private func pauseOthers(except source: PlayerSource) {
         if source != .system { lastIslaStart = Date() }
@@ -338,6 +366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "snapshot":
             Diagnostics.snapshotRequested = true
+        case "spotifytoggle":
+            spotify.togglePlayPause()
+        case "spotifyselfstart":
+            spotify.simulateSelfStart()
         case "opentest":
             // Opens and closes a few times at uneven intervals, timing main-thread stalls during each open.
             let tab = NotchTab(rawValue: argument) ?? .home
