@@ -74,6 +74,9 @@ enum SystemAudio {
         AudioObjectSetPropertyData(device, &volumeAddress, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
     }
 
+    /// Diagnostics: silence the output for a test, returning whether it was already muted.
+    static func muteForTest(_ muted: Bool) { set(muted: muted) }
+
     private static func set(muted: Bool) {
         guard let device = outputDevice(), AudioObjectHasProperty(device, &muteAddress) else { return }
         var value = UInt32(muted ? 1 : 0)

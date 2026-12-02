@@ -33,7 +33,18 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     var othersPlaying: () -> Bool = { false }
     private(set) var debugState = ""
 
+    private var denyStartUntil = Date.distantPast
+    private var lastDenied = Date.distantPast
+
+    /// After a pause from the headphones, keep the page paused for a moment: the system can deliver
+    /// the same button press to the page as well, which would start it again.
+    func denyStarts(for seconds: TimeInterval = 3) {
+        denyStartUntil = Date().addingTimeInterval(seconds)
+        expectedStartUntil = .distantPast
+    }
+
     private func expectStart(for seconds: TimeInterval = 6) {
+        denyStartUntil = .distantPast
         expectedStartUntil = max(expectedStartUntil, Date().addingTimeInterval(seconds))
     }
 
@@ -281,9 +292,18 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                   let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
             let newTitle = info["title"] as? String ?? ""
             let newArtist = info["artist"] as? String ?? ""
-            var playing = (info["playing"] as? Bool ?? false) && Date() > self.settleUntil
+            let rawPlaying = info["playing"] as? Bool ?? false
+            var playing = rawPlaying && Date() > self.settleUntil
             self.debugState = info["debug"] as? String ?? ""
             let now = Date()
+            if rawPlaying, now < self.denyStartUntil {
+                playing = false
+                if now.timeIntervalSince(self.lastDenied) > 0.8 {
+                    self.lastDenied = now
+                    Diagnostics.note("web: page restarted right after a pause; pausing it again")
+                    self.act("pause")
+                }
+            }
             if playing, !self.isPlaying {
                 // The page has started playing. If nobody asked for that (no command from Isla, the
                 // page isn't on screen, it wasn't just between tracks) and something else is playing,

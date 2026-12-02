@@ -108,32 +108,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.store(in: &bag)
         spotify.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] playing in
             self?.lastIslaActivity = Date()
+            self?.audiobooks.otherPlayerActive = playing
             if playing { UserDefaults.standard.set("spotify", forKey: Prefs.lastSource) }
         }.store(in: &bag)
         media.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] _ in
             guard let self, self.media.bundleID != Bundle.main.bundleIdentifier else { return }
             self.lastOutsideActivity = Date()
         }.store(in: &bag)
-        audiobooks.onRemotePlay = { [weak self] in
-            Diagnostics.note("remote: play")
-            self?.resumeLastPlayed()
-        }
-        audiobooks.onRemotePause = { [weak self] in
-            guard let self else { return }
-            Diagnostics.note("remote: pause")
-            if self.audiobooks.isPlaying { self.audiobooks.pause() } else { self.spotify.pause() }
-        }
-        audiobooks.onRemoteToggle = { [weak self] in
-            guard let self else { return }
-            Diagnostics.note("remote: toggle")
-            if self.audiobooks.isPlaying {
-                self.audiobooks.pause()
-            } else if self.spotify.isPlaying {
-                self.spotify.pause()
-            } else {
-                self.resumeLastPlayed()
-            }
-        }
+        // Headphone and Control Center buttons. macOS doesn't always know Isla is playing (hidden
+        // mode tells it nothing), and then sends "play" for a press that means "pause". So every
+        // one of these is decided by what Isla is actually doing, not by which command arrived.
+        audiobooks.onRemotePlay = { [weak self] in self?.handleRemote("play") }
+        audiobooks.onRemotePause = { [weak self] in self?.handleRemote("pause") }
+        audiobooks.onRemoteToggle = { [weak self] in self?.handleRemote("toggle") }
         audiobooks.onRemoteNext = { [weak self] in
             guard let self else { return }
             if self.lastSourceIsBooks { self.audiobooks.nextChapter() } else { self.spotify.next() }
@@ -317,6 +304,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The play key with nothing playing: the last book or Spotify, whichever ran most recently;
     /// failing both, Spotify's daylist.
+    private var lastRemoteCommand = Date.distantPast
+    private var lastRemotePause = Date.distantPast
+
+    private func handleRemote(_ command: String) {
+        let now = Date()
+        // One press can arrive as two commands; act on the first only.
+        guard now.timeIntervalSince(lastRemoteCommand) > 0.4 else {
+            Diagnostics.note("remote: \(command) ignored (duplicate)")
+            return
+        }
+        lastRemoteCommand = now
+        let playing = audiobooks.isPlaying || spotify.isPlaying
+        Diagnostics.note("remote: \(command) while \(playing ? "playing" : "paused")")
+        if playing {
+            // Any button press while Isla is playing pauses, including a "play" macOS sent
+            // because it thought Isla was stopped.
+            if audiobooks.isPlaying { audiobooks.pause() }
+            if spotify.isPlaying { spotify.pause() }
+            spotify.denyStarts()
+            lastRemotePause = now
+        } else if command == "pause" {
+            spotify.denyStarts()
+        } else if now.timeIntervalSince(lastRemotePause) > 1 {
+            resumeLastPlayed()
+        }
+    }
+
     private func resumeLastPlayed() {
         let last = UserDefaults.standard.string(forKey: Prefs.lastSource)
         Diagnostics.note("play key: last source \(last ?? "none")")
@@ -366,6 +380,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "snapshot":
             Diagnostics.snapshotRequested = true
+        case "remotetest":
+            // Silently: play the book, send a system command the way headphones would, and report
+            // whether Isla ended up paused. Then put the sound and the place in the book back.
+            let command = argument.isEmpty ? "0" : argument
+            let wasMuted = SystemAudio.current()?.muted ?? false
+            let place = audiobooks.time
+            SystemAudio.muteForTest(true)
+            audiobooks.play()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self else { return }
+                Diagnostics.note("remotetest: sending \(command) while book playing=\(self.audiobooks.isPlaying)")
+                self.media.sendRaw(command)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+                guard let self else { return }
+                Diagnostics.note("remotetest: result book playing=\(self.audiobooks.isPlaying) spotify playing=\(self.spotify.isPlaying)")
+                if self.audiobooks.isPlaying { self.audiobooks.pause() }
+                if self.spotify.isPlaying { self.spotify.pause() }
+                self.audiobooks.skip(place - self.audiobooks.time)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { SystemAudio.muteForTest(wasMuted) }
+            }
         case "spotifytoggle":
             spotify.togglePlayPause()
         case "spotifyselfstart":
@@ -658,6 +693,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.captureVault) private var captureVault = ""
     @AppStorage(Prefs.captureNote) private var captureNote = ""
     @AppStorage(Prefs.captureCalendar) private var captureCalendar = true
+    @AppStorage(Prefs.hiddenKeepControls) private var hiddenKeepControls = true
     @AppStorage(Prefs.captureCalendarID) private var captureCalendarID = ""
     @AppStorage(Prefs.focusDoNotDisturb) private var focusDoNotDisturb = true
     @AppStorage(Prefs.focusAudio) private var focusAudio = "none"
@@ -681,7 +717,12 @@ struct SettingsView: View {
         Form {
             Section("Hidden mode") {
                 Toggle("Hide Isla until the notch is double-clicked", isOn: $model.hidden)
-                Text("Nothing shows beside or below the notch, and hovering, clicking once or swiping does nothing. Double-click the notch to open Isla; it hides again when you leave. Audio keeps playing, the play key still works, and audiobooks stay out of Control Center's Now Playing. Reminders wait until hidden mode is off. Quick capture (⌃⌥Space) still works.")
+                Toggle("Keep headphone buttons working while hidden", isOn: $hiddenKeepControls)
+                    .onChange(of: hiddenKeepControls) { _, _ in audiobooks.republishNowPlaying() }
+                Text("On: AirPods and other headphone buttons still pause and resume Isla. Control Center's Now Playing then lists an entry named “Isla”, with no title or cover. Off: Isla stays out of Now Playing completely, and headphone buttons go to another app instead.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("Nothing shows beside or below the notch, and hovering, clicking once or swiping does nothing. Double-click the notch to open Isla; it hides again when you leave. Audio keeps playing and the play key still works. Reminders wait until hidden mode is off. Quick capture (⌃⌥Space) still works.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

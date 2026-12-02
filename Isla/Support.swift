@@ -5,6 +5,7 @@ import SwiftUI
 enum Prefs {
     static let hoverToOpen = "hoverToOpen"
     static let hiddenMode = "hiddenMode"
+    static let hiddenKeepControls = "hiddenKeepControls"
     static let hoverDelay = "hoverDelay"
     static let haptics = "haptics"
     static let trackPeek = "trackPeek"
@@ -58,6 +59,7 @@ enum Prefs {
             distractingApps: "Discord",
             screenshotShelf: true,
             captureCalendar: true,
+            hiddenKeepControls: true,
             screenshotMove: false,
             focusAudio: "none",
             eventCountdown: true,

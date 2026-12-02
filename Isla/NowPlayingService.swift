@@ -274,6 +274,9 @@ final class NowPlayingService: ObservableObject {
         updateIslandVisibility()
     }
 
+    /// Diagnostics: send a raw command (0 play, 1 pause, 2 toggle) to whichever app macOS has as Now Playing.
+    func sendRaw(_ command: String) { run(["send", command]) }
+
     /// Pauses whatever app macOS reports as playing (kMRPause).
     func pause() {
         guard isPlaying else { return }

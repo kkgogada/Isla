@@ -48,7 +48,8 @@ menu bar icons.
 - **Battery**: charger and low-battery alerts.
 - **Full screen**: nothing drops out of the island while a full-screen app is in front.
 - **Hidden mode**: Isla shows nothing and ignores hovering, single clicks and swipes until the notch is
-  double-clicked. Audio keeps playing, and audiobooks stay out of Control Center's Now Playing.
+  double-clicked. Audio keeps playing. Headphone buttons keep working through a nameless "Isla" entry
+  in Control Center's Now Playing, or Isla can stay out of Now Playing entirely.
 
 ## Requirements
 

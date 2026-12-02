@@ -736,12 +736,35 @@ final class AudiobookService: ObservableObject {
         didSet { if concealed != oldValue { publishNowPlaying() } }
     }
 
+    /// True while Isla's Spotify page is the thing playing. macOS must then see Isla as playing,
+    /// or headphone controls send "play" when you meant "pause".
+    var otherPlayerActive = false {
+        didSet { if otherPlayerActive != oldValue { publishNowPlaying() } }
+    }
+
+    /// Called when the hidden-mode headphone setting changes.
+    func republishNowPlaying() { publishNowPlaying() }
+
     private func publishNowPlaying() {
         guard commandsRegistered else { return }
         if concealed {
             let center = MPNowPlayingInfoCenter.default()
-            center.nowPlayingInfo = nil
-            center.playbackState = .stopped
+            if Prefs.bool(Prefs.hiddenKeepControls) {
+                // Stay macOS's current player so headphone buttons still reach Isla, but say nothing
+                // about what's playing: no title, author or cover.
+                let playing = isPlaying || otherPlayerActive
+                center.nowPlayingInfo = [MPMediaItemPropertyTitle: "Isla",
+                                         MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0]
+                center.playbackState = playing ? .playing : .paused
+            } else {
+                // Fully out of Now Playing. macOS then sends headphone buttons to some other app.
+                center.nowPlayingInfo = nil
+                center.playbackState = .stopped
+            }
+            return
+        }
+        if otherPlayerActive, !isPlaying {
+            MPNowPlayingInfoCenter.default().playbackState = .playing
             return
         }
         guard let book = current else {
