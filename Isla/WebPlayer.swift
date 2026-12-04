@@ -76,6 +76,14 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         // sites take the app for Chrome and ask for a DRM system WebKit doesn't have.
         configuration.applicationNameForUserAgent = "Version/18.5 Safari/605.1.15"
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        // The page lives off screen most of the time. Without these, WebKit slows a hidden page's
+        // timers right down, and the player isn't ready when you ask for it.
+        for key in ["hiddenPageDOMTimerThrottlingEnabled", "pageVisibilityBasedProcessSuppressionEnabled"] {
+            let setter = NSSelectorFromString("_set" + key.prefix(1).uppercased() + key.dropFirst() + ":")
+            if configuration.preferences.responds(to: setter) {
+                configuration.preferences.setValue(false, forKey: key)
+            }
+        }
         configuration.userContentController.addUserScript(WKUserScript(
             source: WebPlayer.bridgeScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 900, height: 480), configuration: configuration)
@@ -207,9 +215,17 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     static let daylist = URL(string: "https://open.spotify.com/playlist/37i9dQZF1EP6YuccBxUcC1")!
 
     private enum Pending {
-        case resume(deadline: Date)
+        /// Getting the page playing: press play once it's ready, and if nothing starts, reload
+        /// the page and press again, then fall back to the daylist.
+        case resume(since: Date, pressedAt: Date?, reloaded: Bool)
         case playlist(deadline: Date)
     }
+
+    /// Whether the page itself reported playing at the last check.
+    private var pagePlaying = false
+    private var pressInFlight = false
+    /// True while Isla is working on getting Spotify to play.
+    @Published private(set) var isStarting = false
 
     private var pending: Pending?
 
@@ -217,8 +233,10 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func resumeOrPlayDaylist() {
         guard !isPlaying else { return }
         loadIfNeeded()
-        expectStart(for: 45)
-        pending = .resume(deadline: Date().addingTimeInterval(hasTrack ? 4 : 12))
+        expectStart(for: 75)
+        // Already working on it: a second press mustn't toggle it back off.
+        if pending != nil { return }
+        setPending(.resume(since: Date(), pressedAt: nil, reloaded: false))
         runPending()
     }
 
@@ -228,38 +246,57 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         startPolling()
         webView.load(URLRequest(url: WebPlayer.daylist))
         expectStart(for: 35)
-        pending = .playlist(deadline: Date().addingTimeInterval(25))
+        setPending(.playlist(deadline: Date().addingTimeInterval(25)))
+    }
+
+    private func setPending(_ value: Pending?) {
+        pending = value
+        let starting = value != nil
+        if isStarting != starting { isStarting = starting }
     }
 
     private func runPending() {
         guard let pending else { return }
         switch pending {
-        case .resume(let deadline):
-            if isPlaying {
-                self.pending = nil
-            } else if Date() > deadline {
-                Diagnostics.note("web: nothing to resume, starting daylist")
-                playDaylist()
-            } else {
-                let script = """
-                (function () {
-                  var button = document.querySelector('[data-testid="control-button-playpause"]');
-                  if (button && !button.disabled) { button.click(); return 'done'; }
-                  if (window.__isla && window.__isla.handlers.play && navigator.mediaSession.metadata) {
-                    window.__islaAct('play'); return 'done';
-                  }
-                  return 'wait';
-                })()
-                """
-                webView.evaluateJavaScript(script) { [weak self] result, _ in
-                    guard let self, (result as? String) == "done" else { return }
-                    Diagnostics.note("web: resumed")
-                    if case .resume = self.pending { self.pending = nil }
-                }
+        case .resume(let since, let pressedAt, let reloaded):
+            let now = Date()
+            if pagePlaying {
+                setPending(nil)
+                return
+            }
+            if let pressedAt {
+                // Pressed play; give it time to start.
+                guard now.timeIntervalSince(pressedAt) > (reloaded ? 10 : 7) else { return }
+                retryStart(reloaded: reloaded, reason: "play was pressed but nothing started")
+                return
+            }
+            // A page that has finished loading but still has no usable play button isn't going to grow one.
+            guard now.timeIntervalSince(since) < (reloaded ? 25 : (isLoading ? 12 : 6)) else {
+                retryStart(reloaded: reloaded, reason: "the page never became ready")
+                return
+            }
+            guard !isLoading, !pressInFlight else { return }
+            pressInFlight = true
+            let script = """
+            (function () {
+              var button = document.querySelector('[data-testid="control-button-playpause"]');
+              if (button && !button.disabled) { button.click(); return 'done'; }
+              if (window.__isla && window.__isla.handlers.play && navigator.mediaSession.metadata) {
+                window.__islaAct('play'); return 'done';
+              }
+              return 'wait';
+            })()
+            """
+            webView.evaluateJavaScript(script) { [weak self] result, _ in
+                guard let self else { return }
+                self.pressInFlight = false
+                guard (result as? String) == "done", case .resume(let since, nil, let reloaded) = self.pending else { return }
+                Diagnostics.note("web: pressed play\(reloaded ? " after reloading" : "")")
+                self.setPending(.resume(since: since, pressedAt: Date(), reloaded: reloaded))
             }
         case .playlist(let deadline):
-            if Date() > deadline {
-                self.pending = nil
+            if pagePlaying || Date() > deadline {
+                setPending(nil)
                 return
             }
             let script = """
@@ -274,8 +311,21 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             webView.evaluateJavaScript(script) { [weak self] result, _ in
                 guard let self, (result as? String) == "done" else { return }
                 Diagnostics.note("web: started playlist")
-                if case .playlist = self.pending { self.pending = nil }
+                if case .playlist = self.pending { self.setPending(nil) }
             }
+        }
+    }
+
+    /// The page didn't start: first reload it and try again, then fall back to the daylist.
+    private func retryStart(reloaded: Bool, reason: String) {
+        if !reloaded {
+            Diagnostics.note("web: \(reason); reloading the page and trying again")
+            setPending(.resume(since: Date(), pressedAt: nil, reloaded: true))
+            // Reload where it was, unless it has wandered off Spotify altogether.
+            if webView.url?.host == home.host { webView.reload() } else { webView.load(URLRequest(url: home)) }
+        } else {
+            Diagnostics.note("web: \(reason) after a reload; starting the daylist")
+            playDaylist()
         }
     }
 
@@ -293,6 +343,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             let newTitle = info["title"] as? String ?? ""
             let newArtist = info["artist"] as? String ?? ""
             let rawPlaying = info["playing"] as? Bool ?? false
+            self.pagePlaying = rawPlaying
             var playing = rawPlaying && Date() > self.settleUntil
             self.debugState = info["debug"] as? String ?? ""
             let now = Date()
@@ -306,15 +357,16 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             }
             if playing, !self.isPlaying {
                 // The page has started playing. If nobody asked for that (no command from Isla, the
-                // page isn't on screen, it wasn't just between tracks) and something else is playing,
-                // the page gives way: it never interrupts what you're listening to.
+                // page isn't on screen, it wasn't just between tracks), it's paused again: Spotify
+                // only ever starts because you started it.
                 let asked = now < self.expectedStartUntil || self.userPresent()
                     || now.timeIntervalSince(self.lastPlayingAt) < 10
-                if !asked, self.othersPlaying() {
+                if !asked {
                     playing = false
+                    self.pagePlaying = false
                     if now.timeIntervalSince(self.lastYield) > 2 {
                         self.lastYield = now
-                        Diagnostics.note("web: page started by itself while other audio is playing; pausing it (\(self.debugState))")
+                        Diagnostics.note("web: page started without being asked (other audio playing: \(self.othersPlaying())); pausing it (\(self.debugState))")
                         self.act("pause")
                     }
                 }
@@ -365,7 +417,13 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
 
     func togglePlayPause() {
         Diagnostics.note("web: togglePlayPause (was \(isPlaying ? "playing" : "paused"))")
-        if !isPlaying { expectStart() }
+        if !isPlaying {
+            expectStart(for: 75)
+            // Watch that it really starts; if not, the page is reloaded and tried again.
+            if pending == nil { setPending(.resume(since: Date(), pressedAt: Date(), reloaded: false)) }
+        } else {
+            setPending(nil)
+        }
         act(isPlaying ? "pause" : "play")
         positionBase = elapsed()
         positionStamp = Date()
@@ -380,6 +438,27 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func previous() {
         expectStart()
         act("previoustrack")
+    }
+
+    /// Diagnostics: leave the page somewhere it can't play from, to test recovery.
+    func breakForTest() { webView.load(URLRequest(url: URL(string: "about:blank")!)) }
+
+    /// Diagnostics: what state the page's player is in.
+    func probe() {
+        let script = """
+        (function () {
+          var b = document.querySelector('[data-testid="control-button-playpause"]');
+          var media = (window.__isla ? window.__isla.media : []);
+          return ['ready ' + document.readyState, 'visibility ' + document.visibilityState,
+            'button ' + (b ? (b.disabled ? 'disabled' : 'enabled') + ' "' + b.getAttribute('aria-label') + '"' : 'missing'),
+            'media ' + media.length, 'handlers ' + (window.__isla ? Object.keys(window.__isla.handlers).join('/') : '-'),
+            'metadata ' + !!(navigator.mediaSession && navigator.mediaSession.metadata),
+            'url ' + location.pathname].join(' | ');
+        })()
+        """
+        webView.evaluateJavaScript(script) { result, error in
+            Diagnostics.note("web probe: \(result as? String ?? String(describing: error))")
+        }
     }
 
     /// Diagnostics: press the page's own play button without Isla "asking", as if it started itself.
@@ -415,6 +494,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func pause() {
         guard hasLoaded, isPlaying else { return }
         Diagnostics.note("web: pause()")
+        setPending(nil)
         act("pause")
         isPlaying = false
         expectedStartUntil = .distantPast

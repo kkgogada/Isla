@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         spotify.othersPlaying = { [weak self] in
             guard let self else { return false }
             let outside = self.media.isPlaying && self.media.bundleID != nil
-                && self.media.bundleID != Bundle.main.bundleIdentifier
+                && !NowPlayingService.isIsla(self.media.bundleID)
             return outside || self.audiobooks.isPlaying
         }
         spotify.$isPlaying
@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.$isPlaying.combineLatest(media.$bundleID)
             .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
             .sink { [weak self] playing, bundleID in
-                guard let self, playing, let bundleID, bundleID != Bundle.main.bundleIdentifier else { return }
+                guard let self, playing, let bundleID, !NowPlayingService.isIsla(bundleID) else { return }
                 // Right after Isla starts something, macOS can still briefly report the app it
                 // just paused as playing; that isn't a new start.
                 guard Date().timeIntervalSince(self.lastIslaStart) > 2 else { return }
@@ -102,18 +102,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model.open(tab: self.audiobooks.isPlaying ? .books : .spotify)
         }
         // Media keys: remember which of Isla's players ran last, and send the play key there.
-        audiobooks.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] playing in
-            self?.lastIslaActivity = Date()
+        // Each source is stamped whenever it starts or stops, so the stamp is the last moment it
+        // was heard. The stamps are saved, so "the last thing" survives restarting Isla.
+        audiobooks.$isPlaying.removeDuplicates().dropFirst().sink { playing in
+            LastHeard.stamp(.books)
             if playing { UserDefaults.standard.set("books", forKey: Prefs.lastSource) }
         }.store(in: &bag)
         spotify.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] playing in
-            self?.lastIslaActivity = Date()
+            LastHeard.stamp(.spotify)
             self?.audiobooks.otherPlayerActive = playing
             if playing { UserDefaults.standard.set("spotify", forKey: Prefs.lastSource) }
         }.store(in: &bag)
         media.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] _ in
-            guard let self, self.media.bundleID != Bundle.main.bundleIdentifier else { return }
-            self.lastOutsideActivity = Date()
+            // Only a real other app counts, and not the moment macOS reports Isla's own audio
+            // before it says whose it is.
+            guard let self, let id = self.media.bundleID, !NowPlayingService.isIsla(id),
+                  !self.audiobooks.isPlaying, !self.spotify.isPlaying else { return }
+            LastHeard.stamp(.outside)
         }.store(in: &bag)
         // Headphone and Control Center buttons. macOS doesn't always know Isla is playing (hidden
         // mode tells it nothing), and then sends "play" for a press that means "pause". So every
@@ -160,11 +165,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 // Something outside Isla is playing, or is paused and still the current player
                 // (a browser video, say): leave the key to macOS.
-                let outsideIsla = self.media.hasTrack && self.media.bundleID != Bundle.main.bundleIdentifier
-                if self.media.isPlaying { return false }
-                // Both Isla and another app have something paused: the key goes to whichever you
-                // were listening to most recently.
-                if outsideIsla, self.lastOutsideActivity >= self.lastIslaActivity { return false }
+                let outsideIsla = self.media.hasTrack && self.media.bundleID != nil && !NowPlayingService.isIsla(self.media.bundleID)
+                // Another app really is playing: macOS pauses it. (If macOS still lists Isla as playing
+                // from before a restart, that's stale, and passing the key on would open Music.)
+                if self.media.isPlaying, !NowPlayingService.isIsla(self.media.bundleID) { return false }
+                // Nothing is playing. Isla always answers the key itself from here: left to macOS,
+                // it opens Music whenever no other app claims it.
+                let islaLast = max(LastHeard.time(.books), LastHeard.time(.spotify))
+                if outsideIsla, LastHeard.time(.outside) > islaLast {
+                    // Another app (a browser video, say) was heard more recently: resume that one.
+                    Diagnostics.note("play key: resuming \(self.media.bundleID ?? "the other app")")
+                    self.media.sendRaw("0")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                        guard let self, !self.media.isPlaying, !self.audiobooks.isPlaying, !self.spotify.isPlaying,
+                              !self.spotify.isStarting else { return }
+                        // It didn't start (its tab may be gone): fall back to Isla's last.
+                        Diagnostics.note("play key: the other app didn't start")
+                        self.resumeLastPlayed()
+                    }
+                    return true
+                }
                 self.resumeLastPlayed()
                 return true
             case .next:
@@ -278,9 +298,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var lastIslaStart = Date.distantPast
-    /// When one of Isla's players, or an app outside Isla, last started or stopped.
-    private var lastIslaActivity = Date.distantPast
-    private var lastOutsideActivity = Date.distantPast
 
     private func pauseOthers(except source: PlayerSource) {
         if source != .system { lastIslaStart = Date() }
@@ -292,18 +309,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Diagnostics.note("players: pausing Spotify for \(source)")
             spotify.pause()
         }
-        if source != .system, media.isPlaying, let id = media.bundleID, id != Bundle.main.bundleIdentifier {
+        if source != .system, media.isPlaying, let id = media.bundleID, !NowPlayingService.isIsla(id) {
             Diagnostics.note("players: pausing \(id) for \(source)")
             media.pause()
         }
     }
 
-    private var lastSourceIsBooks: Bool {
-        UserDefaults.standard.string(forKey: Prefs.lastSource) == "books" && audiobooks.current != nil
+    /// Whether the audiobook, not Spotify, is what Isla played most recently.
+    private var booksWereLast: Bool {
+        let books = LastHeard.time(.books), spotify = LastHeard.time(.spotify)
+        if books == spotify { return UserDefaults.standard.string(forKey: Prefs.lastSource) == "books" }
+        return books > spotify
     }
+
+    private var lastSourceIsBooks: Bool { booksWereLast && audiobooks.current != nil }
 
     /// The play key with nothing playing: the last book or Spotify, whichever ran most recently;
     /// failing both, Spotify's daylist.
+    private var savedHeard: [LastHeard.Source: Double]?
     private var lastRemoteCommand = Date.distantPast
     private var lastRemotePause = Date.distantPast
 
@@ -332,9 +355,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func resumeLastPlayed() {
-        let last = UserDefaults.standard.string(forKey: Prefs.lastSource)
-        Diagnostics.note("play key: last source \(last ?? "none")")
-        if last == "books", audiobooks.resumeLast() { return }
+        let books = booksWereLast
+        Diagnostics.note("resume: last heard \(books ? "audiobook" : "spotify")")
+        if books, audiobooks.resumeLast() {
+            spotify.denyStarts()
+            return
+        }
+        pauseOthers(except: .spotify)
         spotify.resumeOrPlayDaylist()
     }
 
@@ -385,6 +412,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // whether Isla ended up paused. Then put the sound and the place in the book back.
             let command = argument.isEmpty ? "0" : argument
             let wasMuted = SystemAudio.current()?.muted ?? false
+            let heard = LastHeard.snapshot()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { LastHeard.restore(heard) }
             let place = audiobooks.time
             SystemAudio.muteForTest(true)
             audiobooks.play()
@@ -400,6 +429,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if self.spotify.isPlaying { self.spotify.pause() }
                 self.audiobooks.skip(place - self.audiobooks.time)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { SystemAudio.muteForTest(wasMuted) }
+            }
+        case "mute":
+            SystemAudio.muteForTest(argument != "off")
+        case "heard":
+            if argument == "save" { savedHeard = LastHeard.snapshot() } else if let savedHeard { LastHeard.restore(savedHeard) }
+        case "playkey":
+            Diagnostics.note("test: play key → handled by Isla: \(mediaKeys.handler(.play, false))")
+        case "spotifybreak":
+            spotify.breakForTest()
+        case "spotifyprobe":
+            spotify.probe()
+        case "lastheard":
+            Diagnostics.note("last heard: books \(Int(-LastHeard.time(.books).timeIntervalSinceNow))s ago, spotify \(Int(-LastHeard.time(.spotify).timeIntervalSinceNow))s ago, outside \(Int(-LastHeard.time(.outside).timeIntervalSinceNow))s ago → \(booksWereLast ? "audiobook" : "spotify")")
+        case "starttest":
+            // Silently: ask Spotify to play the way the play key does, report how long it took,
+            // then pause it and put the sound and "last heard" back.
+            let wasMuted = SystemAudio.current()?.muted ?? false
+            let heard = LastHeard.snapshot()
+            SystemAudio.muteForTest(true)
+            let began = Date()
+            spotify.resumeOrPlayDaylist()
+            var reported = false
+            for i in 1...70 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i)) { [weak self] in
+                    guard let self, !reported else { return }
+                    if self.spotify.isPlaying || i == 70 {
+                        reported = true
+                        Diagnostics.note("starttest: playing=\(self.spotify.isPlaying) after \(Int(Date().timeIntervalSince(began)))s")
+                        self.spotify.pause()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                            SystemAudio.muteForTest(wasMuted)
+                            LastHeard.restore(heard)
+                        }
+                    }
+                }
             }
         case "spotifytoggle":
             spotify.togglePlayPause()
@@ -547,7 +611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let vault = capture.vaultPath { Diagnostics.note("daily: \(DailyNote.url(vault: vault).path)") }
         case "nudge":
             distractions.hit.send(DistractionGuard.Hit(name: "youtube.com", returnTo: NSWorkspace.shared.frontmostApplication))
-        case "playkey":
+        case "remotetoggle":
             audiobooks.onRemoteToggle()
         case "source":
             model.stepSource(Int(argument) ?? 1)
@@ -963,5 +1027,28 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 500, height: 720)
+    }
+}
+
+/// When each kind of audio was last heard, saved across launches.
+enum LastHeard {
+    enum Source: String, CaseIterable { case books, spotify, outside }
+
+    private static func key(_ source: Source) -> String { "lastHeard." + source.rawValue }
+
+    static func stamp(_ source: Source) {
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key(source))
+    }
+
+    static func time(_ source: Source) -> Date {
+        Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: key(source)))
+    }
+
+    static func snapshot() -> [Source: Double] {
+        Dictionary(uniqueKeysWithValues: Source.allCases.map { ($0, UserDefaults.standard.double(forKey: key($0))) })
+    }
+
+    static func restore(_ values: [Source: Double]) {
+        for (source, value) in values { UserDefaults.standard.set(value, forKey: key(source)) }
     }
 }

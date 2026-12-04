@@ -421,7 +421,12 @@ final class MediaKeyTap: ObservableObject {
             eventsOfInterest: CGEventMask(1 << 14), callback: callback,
             userInfo: Unmanaged.passUnretained(self).toOpaque())
         else {
-            Diagnostics.note("media keys: could not create the event tap")
+            Diagnostics.note("media keys: could not create the event tap; trying again shortly")
+            // Right after the app is replaced or relaunched this can fail once; keep trying.
+            retry?.invalidate()
+            let timer = Timer(timeInterval: 3, repeats: false) { [weak self] _ in self?.install() }
+            RunLoop.main.add(timer, forMode: .common)
+            retry = timer
             return
         }
         tap = port

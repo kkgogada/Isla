@@ -86,7 +86,7 @@ struct HomePlayer: View {
                 toggle: { media.togglePlayPause() }, next: { media.next() }, previous: { media.previous() },
                 seek: { media.seek(to: $0) },
                 open: {
-                    if media.bundleID != Bundle.main.bundleIdentifier { model.close() }
+                    if !NowPlayingService.isIsla(media.bundleID) { model.close() }
                     media.openSourceApp()
                 },
                 openHelp: media.appName.map { "Go to \($0)" } ?? "Go to the player",

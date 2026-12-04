@@ -274,6 +274,13 @@ final class NowPlayingService: ObservableObject {
         updateIslandVisibility()
     }
 
+    /// Whether a bundle id is Isla's own audio. The Spotify page's sound is briefly reported under
+    /// WebKit's helper process before macOS attributes it to Isla.
+    static func isIsla(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return id == Bundle.main.bundleIdentifier || id.hasPrefix("com.apple.WebKit.")
+    }
+
     /// Diagnostics: send a raw command (0 play, 1 pause, 2 toggle) to whichever app macOS has as Now Playing.
     func sendRaw(_ command: String) { run(["send", command]) }
 
@@ -321,7 +328,7 @@ final class NowPlayingService: ObservableObject {
     /// Goes to where the audio is coming from: Isla's own tab, the browser tab that's playing it,
     /// or the app. Browser tabs are found by matching the track title against tab titles.
     func openSourceApp() {
-        if bundleID == Bundle.main.bundleIdentifier {
+        if Self.isIsla(bundleID) {
             openSelf()
             return
         }

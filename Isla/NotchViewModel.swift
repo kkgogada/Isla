@@ -170,7 +170,7 @@ final class NotchViewModel: ObservableObject {
     // MARK: Sources
 
     /// True when the system-wide Now Playing entry is Isla's own audio (already shown as its own source).
-    private var systemIsIsla: Bool { media.bundleID == Bundle.main.bundleIdentifier }
+    private var systemIsIsla: Bool { NowPlayingService.isIsla(media.bundleID) }
 
     var sources: [PlayerSource] {
         var list: [PlayerSource] = []

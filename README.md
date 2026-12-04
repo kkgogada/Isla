@@ -21,7 +21,8 @@ menu bar icons.
 - **Go to the source**: clicking the artwork or title opens Isla's Spotify or Audiobooks tab, or brings
   the app that's playing to the front. For Chromium browsers it selects the exact tab the sound is
   coming from.
-- **Play key**: resumes whatever played last, or Spotify's daylist when nothing has.
+- **Play key**: resumes whatever was heard last, in Isla or another app, even after Isla restarts,
+  and falls back to Spotify's daylist. If Spotify's page doesn't start, Isla reloads it and tries again.
 - **Volume and brightness**: the keyboard keys show a bar in the notch in place of the system overlay.
 
 **Your day**
