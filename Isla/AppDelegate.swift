@@ -113,6 +113,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.audiobooks.otherPlayerActive = playing
             if playing { UserDefaults.standard.set("spotify", forKey: Prefs.lastSource) }
         }.store(in: &bag)
+        // While Spotify is the active player, macOS is told about the song, not the paused book.
+        spotify.$title.combineLatest(spotify.$artwork, spotify.$isPlaying)
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+            .sink { [weak self] _, _, _ in
+                guard let self else { return }
+                self.audiobooks.setOtherNowPlaying(
+                    title: self.spotify.title, artist: self.spotify.artist, artwork: self.spotify.artwork,
+                    duration: self.spotify.duration, elapsed: self.spotify.elapsed())
+            }.store(in: &bag)
         media.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] _ in
             // Only a real other app counts, and not the moment macOS reports Isla's own audio
             // before it says whose it is.
@@ -209,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return false
             }
         }
+        Diagnostics.note("—— Isla started (\(Bundle.main.bundlePath)) ——")
         mediaKeys.start(prompt: true)
 
         // Reminders: captured lines with a time drop back out of the notch when due. If the
@@ -438,6 +448,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Diagnostics.note("test: play key → handled by Isla: \(mediaKeys.handler(.play, false))")
         case "spotifybreak":
             spotify.breakForTest()
+        case "endtest":
+            // Silently: start Spotify, jump to the last seconds of the song, and watch whether the
+            // next one starts. Then pause and put the sound and "last heard" back.
+            let wasMuted = SystemAudio.current()?.muted ?? false
+            let heard = LastHeard.snapshot()
+            SystemAudio.muteForTest(true)
+            spotify.resumeOrPlayDaylist()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+                guard let self else { return }
+                Diagnostics.note("endtest: playing=\(self.spotify.isPlaying), jumping to the end of '\(self.spotify.title)' (\(Int(self.spotify.duration))s)")
+                self.spotify.seek(to: max(0, self.spotify.duration - 6))
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(argument) ?? 60)) { [weak self] in
+                guard let self else { return }
+                Diagnostics.note("endtest: result playing=\(self.spotify.isPlaying) on '\(self.spotify.title)'")
+                self.spotify.pause()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                    SystemAudio.muteForTest(wasMuted)
+                    LastHeard.restore(heard)
+                }
+            }
+        case "spotifystale":
+            spotify.ageForTest()
         case "spotifyprobe":
             spotify.probe()
         case "lastheard":

@@ -73,6 +73,9 @@ menu bar icons.
 3. Each build also copies the app to `dist/Isla.app`. Copy that into Applications to install or update;
    launching a new copy quits the old one.
 
+Setting `ISLA_DIAGNOSTICS_DIR` in `Config/Local.xcconfig` makes Isla keep a small local event log
+(`isla-events.log`: what started, paused and was pressed) in that folder. Leave it unset for none.
+
 After adding or removing a Swift file, regenerate the project with `python3 tools/genproj.py .`
 
 ## Permissions

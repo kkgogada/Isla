@@ -33,6 +33,39 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     var othersPlaying: () -> Bool = { false }
     private(set) var debugState = ""
 
+    /// True from when you start Spotify until you pause it.
+    private var wantPlaying = false
+    private var loggedPlaying = false
+    private var loggedTitle = ""
+    /// When the page last loaded or played. A page left idle for hours loses its connection to
+    /// Spotify and stops responding, so an idle page is reloaded before you need it.
+    private var lastFreshAt = Date()
+    private var wakeObserver: NSObjectProtocol?
+
+    /// Reloads the page if it has sat unused for a while. Never while it's playing, starting, or on screen.
+    func refreshIfStale(after age: TimeInterval, reason: String, evenIfVisible: Bool = false) {
+        guard hasLoaded, !pagePlaying, !isLoading, pending == nil, evenIfVisible || !userPresent(),
+              Date().timeIntervalSince(lastFreshAt) > age else { return }
+        lastFreshAt = Date()
+        Diagnostics.note("web: refreshing the page (\(reason))")
+        if webView.url?.host == home.host { webView.reload() } else { webView.load(URLRequest(url: home)) }
+    }
+
+    /// Diagnostics: pretend the page has been idle for hours.
+    func ageForTest() { lastFreshAt = .distantPast }
+
+    private func watchForWake() {
+        guard wakeObserver == nil else { return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // The network takes a moment to come back after waking.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                self?.refreshIfStale(after: 0, reason: "the Mac woke up", evenIfVisible: true)
+            }
+        }
+    }
+
     private var denyStartUntil = Date.distantPast
     private var lastDenied = Date.distantPast
 
@@ -100,6 +133,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         park()
         webView.load(URLRequest(url: home))
         startPolling()
+        watchForWake()
     }
 
     // MARK: Media bridge
@@ -149,8 +183,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         var meta = session && session.metadata;
         var now = current();
         var playing = now.playing || (session && session.playbackState === 'playing' && state.media.length === 0);
-        // When the site itself says it's paused, believe it, whatever clips are still moving on the page.
-        if (session && session.playbackState === 'paused') { playing = false; }
+
         var duration = 0, position = 0;
         if (state.position && isFinite(state.position.duration)) {
           duration = state.position.duration;
@@ -266,7 +299,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             }
             if let pressedAt {
                 // Pressed play; give it time to start.
-                guard now.timeIntervalSince(pressedAt) > (reloaded ? 10 : 7) else { return }
+                guard now.timeIntervalSince(pressedAt) > (reloaded ? 10 : 5) else { return }
                 retryStart(reloaded: reloaded, reason: "play was pressed but nothing started")
                 return
             }
@@ -359,8 +392,10 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                 // The page has started playing. If nobody asked for that (no command from Isla, the
                 // page isn't on screen, it wasn't just between tracks), it's paused again: Spotify
                 // only ever starts because you started it.
+                // "Asked" lasts for the whole listening session: once you've started Spotify it may
+                // stop and start by itself (between songs, around adverts) until you pause it.
                 let asked = now < self.expectedStartUntil || self.userPresent()
-                    || now.timeIntervalSince(self.lastPlayingAt) < 10
+                    || (self.wantPlaying && now.timeIntervalSince(self.lastPlayingAt) < 300)
                 if !asked {
                     playing = false
                     self.pagePlaying = false
@@ -371,7 +406,17 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
                     }
                 }
             }
-            if playing { self.lastPlayingAt = now }
+            if playing {
+                self.lastPlayingAt = now
+                self.lastFreshAt = now
+                self.wantPlaying = true
+            }
+            if rawPlaying != self.loggedPlaying || newTitle != self.loggedTitle {
+                self.loggedPlaying = rawPlaying
+                self.loggedTitle = newTitle
+                Diagnostics.note("web: page playing=\(rawPlaying) '\(newTitle)' (\(self.debugState))")
+            }
+            self.refreshIfStale(after: 30 * 60, reason: "idle for half an hour")
             let newDuration = (info["duration"] as? NSNumber)?.doubleValue ?? 0
             if self.title != newTitle { self.title = newTitle }
             if self.artist != newArtist { self.artist = newArtist }
@@ -422,6 +467,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
             // Watch that it really starts; if not, the page is reloaded and tried again.
             if pending == nil { setPending(.resume(since: Date(), pressedAt: Date(), reloaded: false)) }
         } else {
+            wantPlaying = false
             setPending(nil)
         }
         act(isPlaying ? "pause" : "play")
@@ -494,6 +540,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     func pause() {
         guard hasLoaded, isPlaying else { return }
         Diagnostics.note("web: pause()")
+        wantPlaying = false
         setPending(nil)
         act("pause")
         isPlaying = false
@@ -506,6 +553,8 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
     /// Moves the page into `container`, or back to its off-screen parking window.
     func attach(to container: NSView) {
         guard webView.superview !== container else { return }
+        // Opening the tab on a page that's sat idle: refresh it now so it responds to the first click.
+        refreshIfStale(after: 10 * 60, reason: "tab opened after sitting idle", evenIfVisible: true)
         webView.removeFromSuperview()
         webView.frame = container.bounds
         webView.autoresizingMask = [.width, .height]
@@ -531,6 +580,7 @@ final class WebPlayer: NSObject, ObservableObject, WKNavigationDelegate, WKUIDel
         isLoading = false
         canGoBack = webView.canGoBack
         Diagnostics.note("web: loaded \(webView.url?.host ?? "?")\(webView.url?.path ?? "")")
+        lastFreshAt = Date()
         let probe = "(function(){return [!!window.WebKitMediaKeys, !!navigator.requestMediaKeySystemAccess, navigator.userAgent].join(' | ')})()"
         webView.evaluateJavaScript(probe) { [weak self] result, _ in
             self?.protectedPlayback = (result as? String) ?? "probe failed"

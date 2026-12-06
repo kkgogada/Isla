@@ -200,7 +200,34 @@ final class NotchViewModel: ObservableObject {
 
     // MARK: Geometry
 
-    var showsMusic: Bool { media.showInIsland }
+    /// Isla's own players count on their own word; macOS's report of them can lag or go missing.
+    var showsMusic: Bool {
+        media.showInIsland || spotify.isPlaying || audiobooks.isPlaying
+    }
+
+    /// Which of Isla's own players the closed notch should show, if the audio is Isla's.
+    private var closedSource: PlayerSource? {
+        if spotify.isPlaying { return .spotify }
+        if audiobooks.isPlaying { return .books }
+        guard systemIsIsla, let active = activeSource, active != .system else { return nil }
+        return active
+    }
+
+    /// Artwork beside the closed notch. Isla's own players supply theirs directly; what macOS
+    /// reports for Isla can lag behind or show the other player.
+    var closedArtwork: NSImage? {
+        switch closedSource {
+        case .spotify: return spotify.artwork ?? media.artwork
+        case .books: return audiobooks.current?.artwork ?? media.artwork
+        default: return media.artwork
+        }
+    }
+
+    var closedAccent: Color {
+        closedSource == .spotify && spotify.artwork != nil ? spotify.accent : media.accent
+    }
+
+    var closedPlaying: Bool { spotify.isPlaying || audiobooks.isPlaying || media.isPlaying }
     /// A timed event starting within the next quarter of an hour.
     var upcomingEvent: DayEvent? {
         guard Prefs.bool(Prefs.eventCountdown) else { return nil }

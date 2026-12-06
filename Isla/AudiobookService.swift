@@ -742,6 +742,24 @@ final class AudiobookService: ObservableObject {
         didSet { if otherPlayerActive != oldValue { publishNowPlaying() } }
     }
 
+    /// What the Spotify page is playing, for macOS's Now Playing while it's the active player.
+    func setOtherNowPlaying(title: String, artist: String, artwork: NSImage?, duration: Double, elapsed: Double) {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: artist,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: 1.0,
+        ]
+        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        if let artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
+        }
+        otherNowPlaying = title.isEmpty ? nil : info
+        if otherPlayerActive { publishNowPlaying() }
+    }
+
+    private var otherNowPlaying: [String: Any]?
+
     /// Called when the hidden-mode headphone setting changes.
     func republishNowPlaying() { publishNowPlaying() }
 
@@ -764,6 +782,9 @@ final class AudiobookService: ObservableObject {
             return
         }
         if otherPlayerActive, !isPlaying {
+            // Spotify is what's playing: take the book's title and cover down so macOS (and the
+            // closed notch) show the song.
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = otherNowPlaying
             MPNowPlayingInfoCenter.default().playbackState = .playing
             return
         }

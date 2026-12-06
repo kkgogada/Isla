@@ -19,12 +19,50 @@ enum Diagnostics {
 
     static var isEnabled: Bool { directory != nil }
 
+    /// A plain event log (what started, paused, was pressed), kept even by the installed copy when
+    /// the build was configured with a diagnostics folder. It's only ever written to that local
+    /// folder, and is what makes "it did something odd last night" answerable afterwards.
+    private static let eventLog: URL? = {
+        let configured = (Bundle.main.object(forInfoDictionaryKey: "ISLADiagnosticsDirectory") as? String) ?? ""
+        let folder = ProcessInfo.processInfo.environment["ISLA_DIAGNOSTICS_DIR"] ?? configured
+        guard !folder.isEmpty, !folder.hasPrefix("$(") else { return nil }
+        let url = URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("isla-events.log")
+        // Keep it small: past 1 MB, drop the older half.
+        if let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int, size > 1_000_000,
+           let data = try? Data(contentsOf: url) {
+            try? data.suffix(500_000).write(to: url)
+        }
+        return url
+    }()
+    private static let logQueue = DispatchQueue(label: "isla.event-log", qos: .utility)
+    private static let logStamp: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm:ss"
+        return f
+    }()
+
+    private static func appendToLog(_ text: String) {
+        guard let eventLog else { return }
+        let line = "\(logStamp.string(from: Date()))  \(text)\n"
+        logQueue.async {
+            guard let data = line.data(using: .utf8) else { return }
+            if let handle = try? FileHandle(forWritingTo: eventLog) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+            } else {
+                try? data.write(to: eventLog)
+            }
+        }
+    }
+
     /// Set by the "snapshot" command: write isla-snapshot.png on the next tick.
     static var snapshotRequested = false
     private static var notes: [String] = []
     private static var timer: Timer?
 
     static func note(_ text: String) {
+        appendToLog(text)
         guard isEnabled else { return }
         DispatchQueue.main.async {
             notes.append("\(Date().formatted(date: .omitted, time: .standard))  \(text)")

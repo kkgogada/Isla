@@ -167,7 +167,7 @@ struct ClosedView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.orange)
         } else if model.showsMusic {
-            ArtworkView(image: media.artwork, cornerRadius: 5)
+            ArtworkView(image: model.closedArtwork, cornerRadius: 5)
                 .frame(width: model.notchSize.height - 10, height: model.notchSize.height - 10)
                 .transition(.scale.combined(with: .opacity))
         } else if let event = model.upcomingEvent {
@@ -189,7 +189,7 @@ struct ClosedView: View {
         } else if model.showsDownload {
             earText(downloads.sizeText, color: .blue)
         } else if model.showsMusic, showVisualizer {
-            VisualizerBars(playing: media.isPlaying, color: artworkTint ? media.accent : .white)
+            VisualizerBars(playing: model.closedPlaying, color: artworkTint ? model.closedAccent : .white)
                 .frame(height: 16)
         }
     }
