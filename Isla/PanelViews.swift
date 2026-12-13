@@ -1,4 +1,3 @@
-import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -323,6 +322,7 @@ struct SideColumn: View {
         if let reading = weather.reading {
             Button {
                 weather.refresh(force: true)
+                weather.openWeatherApp()
             } label: {
                 VStack(alignment: .trailing, spacing: 1) {
                     HStack(spacing: 5) {
@@ -347,7 +347,7 @@ struct SideColumn: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(IslandButtonStyle())
-            .help("\(reading.summary), feels like \(degrees(reading.feelsLike)). Click to refresh.")
+            .help("\(reading.summary), feels like \(degrees(reading.feelsLike)). Click to open Weather.")
         } else {
             switch weather.status {
             case .needsLocation, .cityNotFound:
@@ -519,162 +519,5 @@ struct SideColumn: View {
             }
             }
         }
-    }
-}
-
-// MARK: - Shelf
-
-struct ShelfView: View {
-    @ObservedObject var model: NotchViewModel
-    @ObservedObject var shelf: ShelfStore
-
-    init(model: NotchViewModel) {
-        self.model = model
-        self.shelf = model.shelf
-    }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(
-                        Color.white.opacity(model.dropTargeted ? 0.7 : 0.18),
-                        style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color.white.opacity(model.dropTargeted ? 0.1 : 0.03)))
-
-                if shelf.items.isEmpty {
-                    VStack(spacing: 6) {
-                        Image(systemName: "tray.and.arrow.down")
-                            .font(.system(size: 22, weight: .medium))
-                        Text("Drop files here to keep them handy")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(.white.opacity(0.4))
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(shelf.items) { item in
-                                ShelfItemView(item: item, shelf: shelf)
-                            }
-                        }
-                        .padding(.horizontal, 10)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            VStack(spacing: 8) {
-                sideButton("square.and.arrow.up", label: "AirDrop") { shelf.airDropAll() }
-                sideButton("trash", label: "Clear") {
-                    withAnimation(NotchViewModel.spring) { shelf.clear() }
-                }
-            }
-            .disabled(shelf.items.isEmpty)
-            .opacity(shelf.items.isEmpty ? 0.35 : 1)
-        }
-    }
-
-    private func sideButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 9.5, weight: .medium))
-            }
-            .foregroundStyle(.white.opacity(0.85))
-            .frame(width: 62)
-            .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.1)))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(IslandButtonStyle())
-    }
-}
-
-struct ShelfItemView: View {
-    let item: ShelfItem
-    @ObservedObject var shelf: ShelfStore
-    @State private var hovering = false
-    @State private var preview: NSImage?
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Group {
-                if let preview {
-                    // A real preview, so screenshots and photos can be told apart.
-                    Image(nsImage: preview)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
-                } else {
-                    Image(nsImage: item.icon)
-                        .resizable()
-                }
-            }
-            .frame(width: 64, height: 48)
-            .task(id: item.id) { preview = await ShelfThumbnail.image(for: item.url) }
-            Text(item.name)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.85))
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .frame(width: 76, height: 26, alignment: .top)
-        }
-        .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(hovering ? 0.12 : 0)))
-        .overlay(alignment: .topTrailing) {
-            if hovering {
-                Button {
-                    withAnimation(NotchViewModel.spring) { shelf.remove(item) }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(Color(white: 0.32)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(IslandButtonStyle())
-                .offset(x: 2, y: -2)
-            }
-        }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(count: 2) { shelf.open(item) }
-        .onDrag { NSItemProvider(contentsOf: item.url) ?? NSItemProvider() }
-        .contextMenu {
-            Button("Open") { shelf.open(item) }
-            Button("Show in Finder") { shelf.reveal(item) }
-            Divider()
-            Button("Remove from Shelf") { shelf.remove(item) }
-        }
-        .help(item.name)
-    }
-}
-
-
-/// Quick Look previews for shelf items, cached for the session.
-enum ShelfThumbnail {
-    @MainActor private static var cache: [String: NSImage] = [:]
-
-    @MainActor
-    static func image(for url: URL) async -> NSImage? {
-        if let cached = cache[url.path] { return cached }
-        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 128, height: 96),
-                                                   scale: NSScreen.main?.backingScaleFactor ?? 2,
-                                                   representationTypes: .thumbnail)
-        guard let thumbnail = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) else {
-            return nil
-        }
-        let image = thumbnail.nsImage
-        cache[url.path] = image
-        return image
     }
 }

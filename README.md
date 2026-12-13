@@ -4,7 +4,7 @@ A dynamic island for the MacBook notch, written in Swift and SwiftUI.
 
 Isla sits around the camera housing and opens when you rest the pointer on it, click it, or swipe
 down on it with two fingers. It holds your music and audiobooks, today's calendar, the weather, a
-file shelf, clipboard history and a quick-capture field, so they don't need their own windows or
+clipboard history and a quick-capture field, so they don't need their own windows or
 menu bar icons.
 
 ## Features
@@ -40,8 +40,6 @@ menu bar icons.
   "call the dentist at 3pm Friday", "essay due Dec 5") is also added to the calendar you choose,
   with an Undo button. A clock time also comes back in the notch as a reminder.
 - **Clipboard**: the last 15 pieces of text you copied, kept in memory only. Click one to paste it.
-- **Shelf**: drag files onto the notch to park them, then drag them back out or AirDrop them. New
-  screenshots can land here too.
 
 **Around the edges**
 - **Bluetooth**: a banner when a device connects; earbuds show each bud's charge.
@@ -91,7 +89,7 @@ weather lookup (Open-Meteo, by location or city).
 | Location | Local weather (not needed if you type a city) |
 | Bluetooth | Connection banners and earbud battery levels |
 | Automation (your browser) | Finding the tab that's playing, and checking the site during focus sessions |
-| Files and folders | Your Obsidian vault, BookPlayer's books, Downloads (for the indicator) and the screenshot folder |
+| Files and folders | Your Obsidian vault, BookPlayer's books, and Downloads (for the indicator) |
 
 ## Limitations
 

@@ -5,6 +5,12 @@ import SwiftUI
 /// Current conditions from Open-Meteo (no account or key needed), for either the Mac's
 /// location or a city typed into Settings.
 final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegate {
+    /// Opens Apple's Weather app.
+    func openWeatherApp() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.weather") else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
     struct Reading {
         var temperature: Double
         var feelsLike: Double

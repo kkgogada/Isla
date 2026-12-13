@@ -12,7 +12,6 @@ enum Prefs {
     static let visualizer = "visualizer"
     static let artworkTint = "artworkTint"
     static let batteryAlerts = "batteryAlerts"
-    static let shelfPaths = "shelfPaths"
     static let weatherCity = "weatherCity"
     static let bookFolder = "bookFolder"
     static let lastBook = "lastBook"
@@ -29,8 +28,6 @@ enum Prefs {
     static let distractionGuard = "distractionGuard"
     static let distractingSites = "distractingSites"
     static let distractingApps = "distractingApps"
-    static let screenshotShelf = "screenshotShelf"
-    static let screenshotMove = "screenshotMove"
     static let captureVault = "captureVault"
     static let captureNote = "captureNote"
     static let captureCalendar = "captureCalendar"
@@ -57,10 +54,8 @@ enum Prefs {
             distractionGuard: true,
             distractingSites: "youtube.com, reddit.com, instagram.com, tiktok.com, x.com, twitter.com, netflix.com, twitch.tv",
             distractingApps: "Discord",
-            screenshotShelf: true,
             captureCalendar: true,
             hiddenKeepControls: true,
-            screenshotMove: false,
             focusAudio: "none",
             eventCountdown: true,
             downloadIndicator: true,

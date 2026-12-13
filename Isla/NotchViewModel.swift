@@ -12,7 +12,6 @@ enum NotchTab: String, CaseIterable {
     case spotify
     case books
     case clipboard
-    case shelf
 
     var symbol: String {
         switch self {
@@ -20,7 +19,6 @@ enum NotchTab: String, CaseIterable {
         case .spotify: return "music.note.list"
         case .books: return "book.fill"
         case .clipboard: return "doc.on.clipboard.fill"
-        case .shelf: return "tray.full.fill"
         }
     }
 
@@ -30,17 +28,16 @@ enum NotchTab: String, CaseIterable {
         case .spotify: return "Spotify"
         case .books: return "Audiobooks"
         case .clipboard: return "Clipboard"
-        case .shelf: return "Shelf"
         }
     }
 
-    /// Home and the players sit left of the notch; the file tools sit just right of it.
+    /// Home and the players sit left of the notch; the clipboard sits just right of it.
     static let listening: [NotchTab] = [.home, .spotify, .books]
-    static let tools: [NotchTab] = [.clipboard, .shelf]
+    static let tools: [NotchTab] = [.clipboard]
 
     var openSize: CGSize {
         switch self {
-        case .home, .shelf: return CGSize(width: 740, height: 236)
+        case .home: return CGSize(width: 740, height: 236)
         case .books, .clipboard: return CGSize(width: 740, height: 300)
         case .spotify: return CGSize(width: 920, height: 600)
         }
@@ -78,7 +75,6 @@ final class NotchViewModel: ObservableObject {
     @Published private(set) var isHovering = false
     @Published var tab: NotchTab = .home
     @Published private(set) var sneak: SneakContent?
-    @Published var dropTargeted = false
     @Published private(set) var deviceBanner: ConnectedDevice?
     @Published private(set) var level: LevelHUD?
     /// The one-line capture field is showing.
@@ -111,7 +107,6 @@ final class NotchViewModel: ObservableObject {
     let timer: TimerService
     let battery: BatteryService
     let calendar: CalendarService
-    let shelf: ShelfStore
     let weather: WeatherService
     let audiobooks: AudiobookService
     let spotify: WebPlayer
@@ -132,14 +127,13 @@ final class NotchViewModel: ObservableObject {
     private var sneakWork: DispatchWorkItem?
     private var bag = Set<AnyCancellable>()
 
-    init(media: NowPlayingService, timer: TimerService, battery: BatteryService, calendar: CalendarService, shelf: ShelfStore, weather: WeatherService,
+    init(media: NowPlayingService, timer: TimerService, battery: BatteryService, calendar: CalendarService, weather: WeatherService,
          audiobooks: AudiobookService, spotify: WebPlayer, clipboard: ClipboardStore,
          downloads: DownloadWatcher, capture: CaptureService, focus: FocusService) {
         self.media = media
         self.timer = timer
         self.battery = battery
         self.calendar = calendar
-        self.shelf = shelf
         self.weather = weather
         self.audiobooks = audiobooks
         self.spotify = spotify
@@ -324,10 +318,8 @@ final class NotchViewModel: ObservableObject {
         withAnimation(NotchViewModel.bounce) { isHovering = true }
         guard state == .closed, !capturing else { return }
 
-        if draggingFiles {
-            open(tab: .shelf)
-            return
-        }
+        // Dragging something across the notch doesn't open it.
+        if draggingFiles { return }
         Haptics.tap()
         guard Prefs.bool(Prefs.hoverToOpen) else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -344,7 +336,7 @@ final class NotchViewModel: ObservableObject {
         withAnimation(NotchViewModel.spring) { isHovering = false }
         guard state == .open else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.isHovering, !self.dropTargeted, !self.holdOpen() else { return }
+            guard let self, !self.isHovering, !self.holdOpen() else { return }
             self.close()
         }
         closeWork = work

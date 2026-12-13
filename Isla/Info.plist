@@ -33,7 +33,7 @@
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Isla saves quick captures into your Obsidian vault.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Isla puts new screenshots on its shelf and saves quick captures into your Obsidian vault.</string>
+	<string>Isla saves quick captures into your Obsidian vault.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Isla finds the browser tab that's playing audio when you click the player, and during a focus session checks which site is showing so it can nudge you away from distractions.</string>
 	<key>NSFileProviderDomainUsageDescription</key>

@@ -81,14 +81,6 @@ struct NotchRootView: View {
             let clicks = NSApp.currentEvent?.clickCount ?? 1
             if !isOpen, !model.capturing, !model.hidden || clicks >= 2 { model.open() }
         }
-        .onDrop(of: [UTType.fileURL], isTargeted: $model.dropTargeted) { providers in
-            model.shelf.add(providers: providers)
-            model.open(tab: .shelf)
-            return true
-        }
-        .onChange(of: model.dropTargeted) { _, targeted in
-            if targeted { model.open(tab: .shelf) }
-        }
         .animation(NotchViewModel.spring, value: size)
         .animation(NotchViewModel.spring, value: isOpen)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -334,13 +326,11 @@ struct ArtworkView: View {
 struct OpenView: View {
     @ObservedObject var model: NotchViewModel
     @ObservedObject var battery: BatteryService
-    @ObservedObject var shelf: ShelfStore
     @ObservedObject var downloads: DownloadWatcher
 
     init(model: NotchViewModel) {
         self.model = model
         self.battery = model.battery
-        self.shelf = model.shelf
         self.downloads = model.downloads
     }
 
@@ -358,8 +348,6 @@ struct OpenView: View {
                     BooksView(books: model.audiobooks, showSettings: model.showSettings)
                 case .clipboard:
                     ClipboardView(store: model.clipboard, model: model)
-                case .shelf:
-                    ShelfView(model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -394,7 +382,7 @@ struct OpenView: View {
             }
             .frame(width: notchGap)
 
-            // Right of the notch: the clipboard and file shelf, then status and settings at the edge.
+            // Right of the notch: the clipboard, then status and settings at the edge.
             HStack(spacing: 6) {
                 ForEach(NotchTab.tools, id: \.self) { tabButton($0) }
                 Spacer(minLength: 6)
@@ -414,10 +402,6 @@ struct OpenView: View {
             HStack(spacing: 4) {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 11, weight: .semibold))
-                if tab == .shelf, !shelf.items.isEmpty {
-                    Text("\(shelf.items.count)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                }
             }
             .foregroundStyle(model.tab == tab ? Color.white : Color.white.opacity(0.45))
             .padding(.horizontal, 9)

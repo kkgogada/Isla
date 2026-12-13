@@ -9,7 +9,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let timer = TimerService()
     private let battery = BatteryService()
     private let calendar = CalendarService()
-    private let shelf = ShelfStore()
     private let weather = WeatherService()
     private let audiobooks = AudiobookService()
     private let bluetooth = BluetoothService()
@@ -21,7 +20,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let mediaKeys = MediaKeyTap()
     private let reminders = ReminderService()
     private let distractions = DistractionGuard()
-    private let screenshots = ScreenshotWatcher()
     private var reminderQueue: [IslaReminder] = []
     private let spotify = WebPlayer(home: URL(string: "https://open.spotify.com/")!)
 
@@ -45,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         focus = FocusService(timer: timer, audiobooks: audiobooks, spotify: spotify)
-        model = NotchViewModel(media: media, timer: timer, battery: battery, calendar: calendar, shelf: shelf, weather: weather,
+        model = NotchViewModel(media: media, timer: timer, battery: battery, calendar: calendar, weather: weather,
             audiobooks: audiobooks, spotify: spotify, clipboard: clipboard,
             downloads: downloads, capture: capture, focus: focus)
         model.showSettings = { [weak self] in self?.openSettings() }
@@ -261,15 +259,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.store(in: &bag)
         distractions.start()
 
-        // New screenshots land on the shelf.
-        screenshots.captured.sink { [weak self] url in
-            guard let self else { return }
-            self.shelf.add(url)
-            Diagnostics.note("screenshot: on shelf \(url.lastPathComponent) (shelf \(self.shelf.items.count))")
-            self.model.showSneak(SneakContent(symbol: "camera.viewfinder", title: "Screenshot on the shelf", subtitle: nil, tint: .white))
-        }.store(in: &bag)
-        screenshots.start()
-
         // Sources that have been used before are made ready in the background.
         if UserDefaults.standard.string(forKey: Prefs.lastBook) != nil { audiobooks.loadLibraryIfNeeded() }
         if Prefs.bool(Prefs.spotifyUsed) {
@@ -282,7 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 var lines: [String] = self.notch.diagnosticLines()
                 lines.append("hidden \(self.model.hidden) | state \(self.model.state) hovering \(self.model.isHovering) tab \(self.model.tab) notch \(self.model.notchSize) physical \(self.model.hasPhysicalNotch) size \(self.model.currentSize)")
                 lines.append("media title '\(self.media.title)' artist '\(self.media.artist)' playing \(self.media.isPlaying) duration \(self.media.duration) elapsed \(self.media.elapsed()) app \(self.media.bundleID ?? "-") artwork \(self.media.artwork != nil) island \(self.media.showInIsland) missing \(self.media.adapterMissing)")
-                lines.append("battery \(self.battery.hasBattery) \(self.battery.percent)% plugged \(self.battery.isPluggedIn) | calendar authorized \(self.calendar.authorized) events \(self.calendar.events.count) | calendars \(self.calendar.hasCalendars) | weather \(self.weather.status) \(String(describing: self.weather.reading?.temperature)) | shelf \(self.shelf.items.count)")
+                lines.append("battery \(self.battery.hasBattery) \(self.battery.percent)% plugged \(self.battery.isPluggedIn) | calendar authorized \(self.calendar.authorized) events \(self.calendar.events.count) | calendars \(self.calendar.hasCalendars) | weather \(self.weather.status) \(String(describing: self.weather.reading?.temperature))")
                 lines.append("books \(self.audiobooks.status) count \(self.audiobooks.books.count) current '\(self.audiobooks.current?.title ?? "-")' chapters \(self.audiobooks.chapters.count) at \(self.audiobooks.chapterIndex) time \(Int(self.audiobooks.time)) playing \(self.audiobooks.isPlaying) speed \(self.audiobooks.speed)")
                 lines.append("mediaKeys active \(self.mediaKeys.isActive)")
                 lines.append("focus \(self.focus.isActive) shortcutProblem \(self.focus.shortcutProblem) | vault \(self.capture.vaultPath ?? "-") | clipboard \(self.clipboard.items.count) | download \(self.downloads.sizeText) | upcoming \(self.model.upcomingEvent?.title ?? "-")")
@@ -402,12 +391,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "bookfiles":
             for book in audiobooks.books.prefix(30) {
                 Diagnostics.note("bookfile [\(book.group)] \(book.id) x\(book.files.count)")
-            }
-        case "shotinfo":
-            Diagnostics.note(screenshots.summary)
-            DispatchQueue.global().async {
-                let lines = ScreenshotWatcher.describeLocation()
-                DispatchQueue.main.async { lines.forEach(Diagnostics.note) }
             }
         case "tabstrip":
             let id = argument.isEmpty ? "com.google.Chrome" : argument
@@ -560,75 +543,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let due = Date().addingTimeInterval(Double(argument) ?? 15)
             reminders.add("Isla test reminder", due: due)
             Diagnostics.note("remindtest: due \(due.formatted(date: .omitted, time: .standard))")
-        case "shotwatch":
-            screenshots.overrideFolder = URL(fileURLWithPath: argument, isDirectory: true)
-            Diagnostics.note("shotwatch: \(argument)")
-        case "shotmake":
-            // A small PNG marked the way macOS marks real screenshots.
-            let file = URL(fileURLWithPath: argument)
-            let image = NSImage(size: NSSize(width: 64, height: 40), flipped: false) { rect in
-                NSColor.systemTeal.setFill()
-                rect.fill()
-                return true
-            }
-            if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-               let png = rep.representation(using: .png, properties: [:]) {
-                try? png.write(to: file)
-                let flag: [UInt8] = Array("bplist00\u{09}".utf8) + [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9]
-                _ = flag.withUnsafeBytes { setxattr(file.path, "com.apple.metadata:kMDItemIsScreenCapture", $0.baseAddress, flag.count, 0, 0) }
-                Diagnostics.note("shotmake: wrote \(file.lastPathComponent) marked \(ScreenshotWatcher.isScreenCapture(file))")
-            }
-        case "shelfdump":
-            let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0].path
-            let items = shelf.items
-            let marked = items.filter { $0.url.deletingLastPathComponent().path == desktop && ScreenshotWatcher.isScreenCapture($0.url) }
-            Diagnostics.note("shelfdump: \(items.count) items, \(marked.count) Desktop screenshots, move setting \(Prefs.bool(Prefs.screenshotMove)), watcher baselined \(screenshots.isBaselined)")
-            for (index, item) in items.enumerated() where index < 2 || index >= max(0, items.count - 3) {
-                let created = (try? item.url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
-                Diagnostics.note("shelfdump: #\(index + 1) \(item.url.path) exists \(FileManager.default.fileExists(atPath: item.url.path)) created \(created.map { $0.formatted(date: .abbreviated, time: .standard) } ?? "-")")
-            }
-        case "shelfprune":
-            // Removes only entries that match every rule of the unintended batch:
-            // within the first N positions, directly on the Desktop, marked as a screen capture,
-            // and created before the cutoff. Everything else stays.
-            let parts = argument.split(separator: " ")
-            guard parts.count == 2, let limit = Int(parts[0]), let cutoff = Double(parts[1]) else { break }
-            let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0].path
-            let cutoffDate = Date(timeIntervalSince1970: cutoff)
-            var removed = 0
-            var kept: [String] = []
-            for (index, item) in shelf.items.enumerated() {
-                let created = (try? item.url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantFuture
-                let unintended = index < limit
-                    && item.url.deletingLastPathComponent().path == desktop
-                    && ScreenshotWatcher.isScreenCapture(item.url)
-                    && created < cutoffDate
-                if !unintended { kept.append(item.url.path) }
-            }
-            for item in shelf.items where !kept.contains(item.url.path) {
-                shelf.remove(item)
-                removed += 1
-            }
-            Diagnostics.note("shelfprune: removed \(removed), kept \(kept.count)")
-            for path in kept { Diagnostics.note("shelfprune: kept \(path)") }
-        case "shotmany":
-            // Several marked files in one folder, for populated-folder tests.
-            let parts = argument.split(separator: " ", maxSplits: 1).map(String.init)
-            guard parts.count == 2, let count = Int(parts[0]) else { break }
-            for index in 1...max(1, count) {
-                let file = URL(fileURLWithPath: parts[1]).appendingPathComponent("Screenshot old \(index).png")
-                try? Data([0x89, 0x50, 0x4E, 0x47]).write(to: file)
-                let flag = Array("bplist00\u{09}".utf8)
-                _ = flag.withUnsafeBytes { setxattr(file.path, "com.apple.metadata:kMDItemIsScreenCapture", $0.baseAddress, flag.count, 0, 0) }
-            }
-            Diagnostics.note("shotmany: wrote \(count) marked files in \(parts[1])")
-        case "shelfremove":
-            if let item = shelf.items.first(where: { $0.url.path == argument }) {
-                shelf.remove(item)
-                Diagnostics.note("shelfremove: removed (shelf \(shelf.items.count))")
-            }
-        case "shotreset":
-            screenshots.overrideFolder = nil
         case "parse":
             if let time = CaptureTime.parse(argument) {
                 Diagnostics.note("parse calendar: '\(time.title)' \(time.allDay ? "all day" : "timed") \(time.start.formatted(date: .abbreviated, time: .shortened)) → \(time.end.formatted(date: .abbreviated, time: .shortened)) [\(time.label)]")
@@ -785,8 +699,6 @@ struct SettingsView: View {
     @AppStorage(Prefs.distractionGuard) private var distractionGuard = true
     @AppStorage(Prefs.distractingSites) private var distractingSites = ""
     @AppStorage(Prefs.distractingApps) private var distractingApps = ""
-    @AppStorage(Prefs.screenshotShelf) private var screenshotShelf = true
-    @AppStorage(Prefs.screenshotMove) private var screenshotMove = false
     @AppStorage(Prefs.captureVault) private var captureVault = ""
     @AppStorage(Prefs.captureNote) private var captureNote = ""
     @AppStorage(Prefs.captureCalendar) private var captureCalendar = true
@@ -914,12 +826,6 @@ struct SettingsView: View {
                         }
                     }
                 }
-            }
-
-            Section("Screenshots") {
-                Toggle("Put new screenshots on the shelf", isOn: $screenshotShelf)
-                Toggle("Move them into Pictures › Screenshots", isOn: $screenshotMove)
-                    .disabled(!screenshotShelf)
             }
 
             Section("Quick capture") {
