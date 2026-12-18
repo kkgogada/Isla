@@ -1,0 +1,86 @@
+{
+  "schema": "app-card",
+  "schemaVersion": 1,
+  "app": {
+    "id": "apex",
+    "name": "Project APEX",
+    "version": "0.4.0",
+    "open": "apex://open/overview"
+  },
+  "generatedAt": "2026-12-18T19:58:00.1234567+00:00",
+  "validUntil": "2026-12-19T05:00:00+00:00",
+  "appOpen": true,
+  "items": [
+    {
+      "id": "week",
+      "kind": "progress",
+      "label": "This week",
+      "title": "2h 0m / 5h 0m",
+      "value": 120,
+      "target": 300,
+      "unit": "min",
+      "actions": [
+        {
+          "id": "planner",
+          "label": "Planner",
+          "link": "apex://open/planner"
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "kind": "next-action",
+      "label": "Next session",
+      "title": "Valorant \u00B7 30 min",
+      "detail": "Planned for today",
+      "actions": [
+        {
+          "id": "start",
+          "label": "Start",
+          "link": "apex://session/start?plan=3f2b8c1e-5d4a-4e7b-9c10-2a6f8e9d0b11"
+        }
+      ]
+    },
+    {
+      "id": "match",
+      "kind": "summary",
+      "label": "Latest match",
+      "title": "VAL \u00B7 Win 13\u20139 \u00B7 18/12/6",
+      "detail": "Ascent",
+      "at": "2026-12-18T17:00:00+00:00",
+      "actions": [
+        {
+          "id": "matches",
+          "label": "Match log",
+          "link": "apex://open/matches"
+        }
+      ]
+    },
+    {
+      "id": "milestone",
+      "kind": "milestone",
+      "label": "Milestone",
+      "title": "15\u002B kills vs Medium bots",
+      "at": "2026-12-16T20:00:00+00:00",
+      "actions": [
+        {
+          "id": "progress",
+          "label": "Progress",
+          "link": "apex://open/progress"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open APEX",
+      "link": "apex://open/overview"
+    },
+    {
+      "id": "log-match",
+      "label": "Log match",
+      "link": "apex://match/new"
+    }
+  ]
+}

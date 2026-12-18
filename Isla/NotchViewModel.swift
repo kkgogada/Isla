@@ -12,6 +12,8 @@ enum NotchTab: String, CaseIterable {
     case spotify
     case books
     case clipboard
+    /// Read-only status cards from other apps (Project APEX). Shown only when turned on in Settings.
+    case apps
 
     var symbol: String {
         switch self {
@@ -19,6 +21,7 @@ enum NotchTab: String, CaseIterable {
         case .spotify: return "music.note.list"
         case .books: return "book.fill"
         case .clipboard: return "doc.on.clipboard.fill"
+        case .apps: return "square.grid.2x2.fill"
         }
     }
 
@@ -28,6 +31,7 @@ enum NotchTab: String, CaseIterable {
         case .spotify: return "Spotify"
         case .books: return "Audiobooks"
         case .clipboard: return "Clipboard"
+        case .apps: return "Apps"
         }
     }
 
@@ -35,9 +39,12 @@ enum NotchTab: String, CaseIterable {
     static let listening: [NotchTab] = [.home, .spotify, .books]
     static let tools: [NotchTab] = [.clipboard]
 
+    /// The tabs right of the notch, with Apps when it is turned on.
+    static func tools(showApps: Bool) -> [NotchTab] { showApps ? tools + [.apps] : tools }
+
     var openSize: CGSize {
         switch self {
-        case .home: return CGSize(width: 740, height: 236)
+        case .home, .apps: return CGSize(width: 740, height: 236)
         case .books, .clipboard: return CGSize(width: 740, height: 300)
         case .spotify: return CGSize(width: 920, height: 600)
         }
@@ -112,6 +119,7 @@ final class NotchViewModel: ObservableObject {
     let spotify: WebPlayer
     let clipboard: ClipboardStore
     let downloads: DownloadWatcher
+    let appCards = AppCardStore()
     let capture: CaptureService
     let focus: FocusService
 

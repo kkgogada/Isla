@@ -719,6 +719,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.visualizer) private var visualizer = true
     @AppStorage(Prefs.artworkTint) private var artworkTint = true
     @AppStorage(Prefs.batteryAlerts) private var batteryAlerts = true
+    @AppStorage(Prefs.appCards) private var appCards = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
@@ -935,6 +936,13 @@ struct SettingsView: View {
                     }
                 }
                 Text("Isla plays these files itself and remembers your place. BookPlayer is not opened or changed. Hiding, removing and compacting books only changes Isla's list; no file is deleted.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("App cards") {
+                Toggle("Show the Apps tab", isOn: $appCards)
+                Text("A read-only status card from Project APEX: next session, this week's practice, the timer, the latest match and milestones. Isla only reads the card; it never opens APEX's data. APEX runs on CHALLENGER, so its buttons stay off and the card shows as unavailable until there is an approved way to bring it to this Mac.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

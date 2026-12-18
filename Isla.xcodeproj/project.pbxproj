@@ -5,6 +5,8 @@
 	};
 	objectVersion = 56;
 	objects = {
+		F06486E96BE68824C4F166A3 = {isa = PBXBuildFile; fileRef = 38408263FCEF20FBDE9F1A74; };
+		CF9371A44DAB0E583D94715E = {isa = PBXBuildFile; fileRef = C2C23E3F1A2D001A76E5562C; };
 		B1E83EB446A83E593A5460B1 = {isa = PBXBuildFile; fileRef = 39E49F05616F220E9263ABFF; };
 		D0671956A94FA3BCD9E583D4 = {isa = PBXBuildFile; fileRef = 8BD6D9DE6A27497E01E05B93; };
 		0038791EDBF5B9CB972A1A1E = {isa = PBXBuildFile; fileRef = 3053D40E8CBDFB073BF53683; };
@@ -24,6 +26,8 @@
 		6C360185339FA40A53375AB6 = {isa = PBXBuildFile; fileRef = 8060B05EACD091AD8F866798; };
 		BA3C1C1A426254C61CA849DE = {isa = PBXBuildFile; fileRef = 59E875FCD14366C3EC893511; };
 		CE36D2CC9C11F87FDF623E68 = {isa = PBXBuildFile; fileRef = 9A9DFC8C483B5C54B3BC2507; };
+		38408263FCEF20FBDE9F1A74 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppCard.swift"; sourceTree = "<group>"; };
+		C2C23E3F1A2D001A76E5562C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppCardViews.swift"; sourceTree = "<group>"; };
 		39E49F05616F220E9263ABFF = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppDelegate.swift"; sourceTree = "<group>"; };
 		8BD6D9DE6A27497E01E05B93 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudiobookService.swift"; sourceTree = "<group>"; };
 		3053D40E8CBDFB073BF53683 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothService.swift"; sourceTree = "<group>"; };
@@ -50,11 +54,14 @@
 			); runOnlyForDeploymentPostprocessing = 0; };
 		CD842F8ACDA6DB0F9356BED2 = {isa = PBXGroup; children = (
 				C24AD9BAD5A5FA4A08EDE5C2,
+				91F1704B7467A9F80C705AFF,
 				17A15C8483A9FC30988F321A,
 				DFCBB949C1512CBBDE16F7B3,
 				01EB6B67F52F5C99D073EC0B,
 			); sourceTree = "<group>"; };
 		C24AD9BAD5A5FA4A08EDE5C2 = {isa = PBXGroup; children = (
+				38408263FCEF20FBDE9F1A74,
+				C2C23E3F1A2D001A76E5562C,
 				39E49F05616F220E9263ABFF,
 				8BD6D9DE6A27497E01E05B93,
 				3053D40E8CBDFB073BF53683,
@@ -80,7 +87,27 @@
 			); name = Vendor; sourceTree = "<group>"; };
 		01EB6B67F52F5C99D073EC0B = {isa = PBXGroup; children = (
 				977D50DC09121275C3F6ABBB,
+				92C2515E29605E37012FF98C,
 			); name = Products; sourceTree = "<group>"; };
+		91F1704B7467A9F80C705AFF = {isa = PBXGroup; children = (
+				2EE57DBA569BB92D18FB9226,
+			); path = IslaTests; sourceTree = "<group>"; };
+		2EE57DBA569BB92D18FB9226 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppCardTests.swift"; sourceTree = "<group>"; };
+		484CE62EE0A50D68D8176382 = {isa = PBXBuildFile; fileRef = 2EE57DBA569BB92D18FB9226; };
+		0698AB6D970F066862558265 = {isa = PBXBuildFile; fileRef = 38408263FCEF20FBDE9F1A74; };
+		92C2515E29605E37012FF98C = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IslaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D4CBBCEDFBA6A7F98E5E2929 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (
+			); runOnlyForDeploymentPostprocessing = 0; };
+		17B9758A851B233155050146 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				0698AB6D970F066862558265,
+				484CE62EE0A50D68D8176382,
+			); runOnlyForDeploymentPostprocessing = 0; };
+		C6A3B23505FDDD079A66228E = {isa = PBXNativeTarget; buildConfigurationList = 8920E7243AFA43AD3E6FFB8C; buildPhases = (
+				17B9758A851B233155050146,
+				D4CBBCEDFBA6A7F98E5E2929,
+			); buildRules = (
+			); dependencies = (
+			); name = IslaTests; productName = IslaTests; productReference = 92C2515E29605E37012FF98C; productType = "com.apple.product-type.bundle.unit-test"; };
 		42AEFBAE01D2DFD981F7DA7D = {isa = PBXNativeTarget; buildConfigurationList = 449CDAD090025738145986EB; buildPhases = (
 				02B644840132CC3B433C421D,
 				E03F2D376F20E227A018D739,
@@ -92,6 +119,7 @@
 			); name = Isla; productName = Isla; productReference = 977D50DC09121275C3F6ABBB; productType = "com.apple.product-type.application"; };
 		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = {42AEFBAE01D2DFD981F7DA7D = {CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = CE36D6306C17890370B358E3; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = CD842F8ACDA6DB0F9356BED2; productRefGroup = 01EB6B67F52F5C99D073EC0B; projectDirPath = ""; projectRoot = ""; targets = (
 				42AEFBAE01D2DFD981F7DA7D,
+				C6A3B23505FDDD079A66228E,
 			); };
 		F5D71DCC96F2018B384F0DDD = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
 				CE36D2CC9C11F87FDF623E68,
@@ -105,6 +133,8 @@
 			); name = "Typecheck to log (diagnostics only)"; outputPaths = (
 			); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "[ -f \"${SRCROOT}/dist/.isla-diagnostics\" ] || exit 0\nLOG=\"${SRCROOT}/typecheck.log\"\necho \"typecheck started `date`\" > \"$LOG\"\nxcrun swiftc -typecheck -sdk \"${SDKROOT}\" -target arm64-apple-macos${MACOSX_DEPLOYMENT_TARGET} -swift-version 5 \"${SRCROOT}\"/Isla/*.swift >> \"$LOG\" 2>&1\necho \"typecheck exit $?\" >> \"$LOG\"\nexit 0\n"; };
 		E03F2D376F20E227A018D739 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+				F06486E96BE68824C4F166A3,
+				CF9371A44DAB0E583D94715E,
 				B1E83EB446A83E593A5460B1,
 				D0671956A94FA3BCD9E583D4,
 				0038791EDBF5B9CB972A1A1E,
@@ -150,11 +180,23 @@
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 			}; name = Release; };
+		EB9886C2C954EA7FB45D786A = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @loader_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.isla.tests;
+				PRODUCT_NAME = IslaTests;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			}; name = Release; };
 		CE36D6306C17890370B358E3 = {isa = XCConfigurationList; buildConfigurations = (
 				6C3FEEA60674E07FC094DAFA,
 			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		449CDAD090025738145986EB = {isa = XCConfigurationList; buildConfigurations = (
 				7119B62D8DC8A3E954496AA3,
+			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		8920E7243AFA43AD3E6FFB8C = {isa = XCConfigurationList; buildConfigurations = (
+				EB9886C2C954EA7FB45D786A,
 			); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 	};
 	rootObject = 46F86FAA6BBF9AC94A7E4595;
