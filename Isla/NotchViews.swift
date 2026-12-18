@@ -327,6 +327,7 @@ struct OpenView: View {
     @ObservedObject var model: NotchViewModel
     @ObservedObject var battery: BatteryService
     @ObservedObject var downloads: DownloadWatcher
+    @AppStorage(Prefs.appCards) private var showApps = false
 
     init(model: NotchViewModel) {
         self.model = model
@@ -348,12 +349,17 @@ struct OpenView: View {
                     BooksView(books: model.audiobooks, showSettings: model.showSettings)
                 case .clipboard:
                     ClipboardView(store: model.clipboard, model: model)
+                case .apps:
+                    AppsView(store: model.appCards)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+        .onChange(of: showApps) { _, on in
+            if !on, model.tab == .apps { model.tab = .home }
+        }
     }
 
     /// Room the camera housing takes in the middle of the header (a small divider without a notch).
@@ -384,7 +390,7 @@ struct OpenView: View {
 
             // Right of the notch: the clipboard, then status and settings at the edge.
             HStack(spacing: 6) {
-                ForEach(NotchTab.tools, id: \.self) { tabButton($0) }
+                ForEach(NotchTab.tools(showApps: showApps), id: \.self) { tabButton($0) }
                 Spacer(minLength: 6)
                 ViewThatFits(in: .horizontal) {
                     statusItems(batteryPercent: true)

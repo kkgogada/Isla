@@ -37,6 +37,11 @@ enum Prefs {
     static let eventCountdown = "eventCountdown"
     static let downloadIndicator = "downloadIndicator"
     static let weatherFahrenheit = "weatherFahrenheit"
+    /// Shows the Apps tab with read-only status cards. Off by default.
+    static let appCards = "appCards"
+    /// Developer overrides for trying the card fixtures; no Settings UI. See README.
+    static let appCardFolder = "appCardFolder"
+    static let appCardClock = "appCardClock"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -60,6 +65,7 @@ enum Prefs {
             eventCountdown: true,
             downloadIndicator: true,
             weatherFahrenheit: systemPrefersFahrenheit,
+            appCards: false,
         ])
     }
 

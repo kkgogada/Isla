@@ -1,0 +1,18 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Project is up to date
+        run: |
+          python3 tools/genproj.py .
+          git diff --exit-code -- Isla.xcodeproj
+      - name: Build and test
+        run: xcodebuild test -project Isla.xcodeproj -scheme Isla -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO | tail -n 60; exit ${PIPESTATUS[0]}

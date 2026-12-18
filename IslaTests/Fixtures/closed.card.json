@@ -1,0 +1,81 @@
+{
+  "schema": "app-card",
+  "schemaVersion": 1,
+  "app": {
+    "id": "apex",
+    "name": "Project APEX",
+    "version": "0.4.0",
+    "open": "apex://open/overview"
+  },
+  "generatedAt": "2026-12-18T19:15:00.1234567+00:00",
+  "validUntil": "2026-12-19T05:00:00+00:00",
+  "appOpen": false,
+  "items": [
+    {
+      "id": "week",
+      "kind": "progress",
+      "label": "This week",
+      "title": "2h 30m / 5h 0m",
+      "value": 150,
+      "target": 300,
+      "unit": "min",
+      "actions": [
+        {
+          "id": "planner",
+          "label": "Planner",
+          "link": "apex://open/planner"
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "kind": "timer",
+      "label": "Paused",
+      "title": "Crosshair placement drills",
+      "detail": "Valorant",
+      "state": "paused",
+      "elapsedSeconds": 1500,
+      "elapsedAt": "2026-12-18T19:15:00.1234567+00:00",
+      "plannedSeconds": 1800,
+      "actions": [
+        {
+          "id": "resume",
+          "label": "Resume",
+          "link": "apex://session/resume"
+        },
+        {
+          "id": "finish",
+          "label": "Finish",
+          "link": "apex://session/finish"
+        }
+      ]
+    },
+    {
+      "id": "match",
+      "kind": "summary",
+      "label": "Latest match",
+      "title": "VAL \u00B7 Win 13\u20139 \u00B7 18/12/6",
+      "detail": "Ascent",
+      "at": "2026-12-18T17:00:00+00:00",
+      "actions": [
+        {
+          "id": "matches",
+          "label": "Match log",
+          "link": "apex://open/matches"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open APEX",
+      "link": "apex://open/overview"
+    },
+    {
+      "id": "log-match",
+      "label": "Log match",
+      "link": "apex://match/new"
+    }
+  ]
+}

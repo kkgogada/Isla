@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Generates Isla.xcodeproj (classic project format) from the files in Isla/."""
+"""Generates Isla.xcodeproj (classic project format) from the files in Isla/ and IslaTests/."""
 import hashlib, os, sys
 
 ROOT = sys.argv[1]
 swift = sorted(f for f in os.listdir(os.path.join(ROOT, "Isla")) if f.endswith(".swift"))
+# Unit tests: the files in IslaTests/ plus the app files they cover. Those app files use Foundation
+# only, so the test bundle compiles them itself and needs no host app.
+tests = sorted(f for f in os.listdir(os.path.join(ROOT, "IslaTests")) if f.endswith(".swift"))
+tested = ["AppCard.swift"]
 adapter = os.path.join(ROOT, "Vendor/mediaremote-adapter")
 msources = sorted(
     os.path.relpath(os.path.join(d, f), adapter)
@@ -20,6 +24,8 @@ PCL, TCL = uid("cl.project"), uid("cl.target")
 PCFG, TCFG = uid("cfg.project"), uid("cfg.target")
 PLBUILD = uid("b.pl")
 XCCONFIG = uid("f.xcconfig")
+TTARGET, TPRODUCT, TGRP, TSOURCES, TFRAMEWORKS = (uid("t." + n) for n in ("target", "product", "group", "src", "fw"))
+TTCL, TTCFG = uid("cl.tests"), uid("cfg.tests")
 
 def q(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
@@ -57,16 +63,29 @@ o.append('\t\t%s = {isa = PBXFileReference; lastKnownFileType = text.script.perl
 o.append('\t\t%s = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = SOURCE_ROOT; };\n' % XCCONFIG)
 o.append('\t\t%s = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Isla.app; sourceTree = BUILT_PRODUCTS_DIR; };\n' % PRODUCT)
 o.append('\t\t%s = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (\n\t\t\t); runOnlyForDeploymentPostprocessing = 0; };\n' % FRAMEWORKS)
-o.append('\t\t%s = {isa = PBXGroup; children = (\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t); sourceTree = "<group>"; };\n' % (MAIN, SRCGRP, XCCONFIG, VENDGRP, PRODGRP))
+o.append('\t\t%s = {isa = PBXGroup; children = (\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t); sourceTree = "<group>"; };\n' % (MAIN, SRCGRP, TGRP, XCCONFIG, VENDGRP, PRODGRP))
 o.append('\t\t%s = {isa = PBXGroup; children = (\n%s\t\t\t\t%s,\n\t\t\t); path = Isla; sourceTree = "<group>"; };\n' % (
     SRCGRP, "".join("\t\t\t\t%s,\n" % uid("f." + f) for f in swift), PLIST))
 o.append('\t\t%s = {isa = PBXGroup; children = (\n\t\t\t\t%s,\n\t\t\t); name = Vendor; sourceTree = "<group>"; };\n' % (VENDGRP, PL))
-o.append('\t\t%s = {isa = PBXGroup; children = (\n\t\t\t\t%s,\n\t\t\t); name = Products; sourceTree = "<group>"; };\n' % (PRODGRP, PRODUCT))
+o.append('\t\t%s = {isa = PBXGroup; children = (\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t); name = Products; sourceTree = "<group>"; };\n' % (PRODGRP, PRODUCT, TPRODUCT))
+o.append('\t\t%s = {isa = PBXGroup; children = (\n%s\t\t\t); path = IslaTests; sourceTree = "<group>"; };\n' % (
+    TGRP, "".join("\t\t\t\t%s,\n" % uid("tf." + f) for f in tests)))
+for f in tests:
+    o.append('\t\t%s = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = %s; sourceTree = "<group>"; };\n' % (uid("tf." + f), q(f)))
+    o.append('\t\t%s = {isa = PBXBuildFile; fileRef = %s; };\n' % (uid("tb." + f), uid("tf." + f)))
+for f in tested:
+    o.append('\t\t%s = {isa = PBXBuildFile; fileRef = %s; };\n' % (uid("tb.app." + f), uid("f." + f)))
+o.append('\t\t%s = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IslaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };\n' % TPRODUCT)
+o.append('\t\t%s = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (\n\t\t\t); runOnlyForDeploymentPostprocessing = 0; };\n' % TFRAMEWORKS)
+o.append('\t\t%s = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (\n%s\t\t\t); runOnlyForDeploymentPostprocessing = 0; };\n' % (
+    TSOURCES, "".join("\t\t\t\t%s,\n" % b for b in [uid("tb.app." + f) for f in tested] + [uid("tb." + f) for f in tests])))
+o.append('\t\t%s = {isa = PBXNativeTarget; buildConfigurationList = %s; buildPhases = (\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t); buildRules = (\n\t\t\t); dependencies = (\n\t\t\t); name = IslaTests; productName = IslaTests; productReference = %s; productType = "com.apple.product-type.bundle.unit-test"; };\n' % (
+    TTARGET, TTCL, TSOURCES, TFRAMEWORKS, TPRODUCT))
 phases = [CHECK, SOURCES, FRAMEWORKS, RESOURCES, ADAPTER]
 o.append('\t\t%s = {isa = PBXNativeTarget; buildConfigurationList = %s; buildPhases = (\n%s\t\t\t); buildRules = (\n\t\t\t); dependencies = (\n\t\t\t); name = Isla; productName = Isla; productReference = %s; productType = "com.apple.product-type.application"; };\n' % (
     TARGET, TCL, "".join("\t\t\t\t%s,\n" % p for p in phases), PRODUCT))
-o.append('\t\t%s = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = {%s = {CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = %s; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = %s; productRefGroup = %s; projectDirPath = ""; projectRoot = ""; targets = (\n\t\t\t\t%s,\n\t\t\t); };\n' % (
-    PROJECT, TARGET, PCL, MAIN, PRODGRP, TARGET))
+o.append('\t\t%s = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = {%s = {CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = %s; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = %s; productRefGroup = %s; projectDirPath = ""; projectRoot = ""; targets = (\n\t\t\t\t%s,\n\t\t\t\t%s,\n\t\t\t); };\n' % (
+    PROJECT, TARGET, PCL, MAIN, PRODGRP, TARGET, TTARGET))
 o.append('\t\t%s = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (\n\t\t\t\t%s,\n\t\t\t); runOnlyForDeploymentPostprocessing = 0; };\n' % (RESOURCES, PLBUILD))
 def shell(ident, name, script):
     return ('\t\t%s = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (\n\t\t\t); inputPaths = (\n\t\t\t); name = %s; outputPaths = (\n\t\t\t); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = %s; };\n'
@@ -94,7 +113,13 @@ o.append(cfg(TCFG, {
     "PRODUCT_NAME": "Isla", "PROVISIONING_PROFILE_SPECIFIER": '""',
     "SWIFT_EMIT_LOC_STRINGS": "NO",
 }, base=XCCONFIG))
-for ident, c, name in ((PCL, PCFG, 'PBXProject "Isla"'), (TCL, TCFG, 'PBXNativeTarget "Isla"')):
+# Logic tests only: no host app, signed ad hoc so they run without a team.
+o.append(cfg(TTCFG, {
+    "CODE_SIGN_IDENTITY": '"-"', "CODE_SIGN_STYLE": "Manual", "GENERATE_INFOPLIST_FILE": "YES",
+    "LD_RUNPATH_SEARCH_PATHS": '"$(inherited) @loader_path/../Frameworks"',
+    "PRODUCT_BUNDLE_IDENTIFIER": "com.example.isla.tests", "PRODUCT_NAME": "IslaTests", "SWIFT_EMIT_LOC_STRINGS": "NO",
+}))
+for ident, c in ((PCL, PCFG), (TCL, TCFG), (TTCL, TTCFG)):
     o.append('\t\t%s = {isa = XCConfigurationList; buildConfigurations = (\n\t\t\t\t%s,\n\t\t\t); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };\n' % (ident, c))
 o.append("\t};\n\trootObject = %s;\n}\n" % PROJECT)
 
@@ -103,6 +128,7 @@ os.makedirs(os.path.join(proj, "xcshareddata/xcschemes"), exist_ok=True)
 open(os.path.join(proj, "project.pbxproj"), "w").write("".join(o))
 
 ref = '<BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "%s" BuildableName = "Isla.app" BlueprintName = "Isla" ReferencedContainer = "container:Isla.xcodeproj"></BuildableReference>' % TARGET
+tref = '<BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "%s" BuildableName = "IslaTests.xctest" BlueprintName = "IslaTests" ReferencedContainer = "container:Isla.xcodeproj"></BuildableReference>' % TTARGET
 post = 'if [ -d "${CODESIGNING_FOLDER_PATH}" ]; then mkdir -p "${SRCROOT}/dist"; rm -rf "${SRCROOT}/dist/Isla.app"; /usr/bin/ditto "${CODESIGNING_FOLDER_PATH}" "${SRCROOT}/dist/Isla.app"; date > "${SRCROOT}/dist/built-at.txt"; fi'
 post = post.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
 scheme = '''<?xml version="1.0" encoding="UTF-8"?>
@@ -121,9 +147,17 @@ scheme = '''<?xml version="1.0" encoding="UTF-8"?>
          <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES">
             %s
          </BuildActionEntry>
+         <BuildActionEntry buildForTesting = "YES" buildForRunning = "NO" buildForProfiling = "NO" buildForArchiving = "NO" buildForAnalyzing = "NO">
+            %s
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction buildConfiguration = "Release" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">
+      <Testables>
+         <TestableReference skipped = "NO">
+            %s
+         </TestableReference>
+      </Testables>
    </TestAction>
    <LaunchAction buildConfiguration = "Release" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle = "0" useCustomWorkingDirectory = "NO" ignoresPersistentStateOnLaunch = "NO" debugDocumentVersioning = "YES" debugServiceExtension = "internal" allowLocationSimulation = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">
@@ -140,6 +174,6 @@ scheme = '''<?xml version="1.0" encoding="UTF-8"?>
    <ArchiveAction buildConfiguration = "Release" revealArchiveInOrganizer = "YES">
    </ArchiveAction>
 </Scheme>
-''' % (post, ref, ref, ref, ref)
+''' % (post, ref, ref, tref, tref, ref, ref)
 open(os.path.join(proj, "xcshareddata/xcschemes/Isla.xcscheme"), "w").write(scheme)
-print("wrote", proj, "with", len(swift), "swift files and", len(msources), "adapter sources")
+print("wrote", proj, "with", len(swift), "swift files,", len(tests), "test files and", len(msources), "adapter sources")

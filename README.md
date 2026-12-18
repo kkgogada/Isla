@@ -41,6 +41,13 @@ menu bar icons.
   with an Undo button. A clock time also comes back in the notch as a reminder.
 - **Clipboard**: the last 15 pieces of text you copied, kept in memory only. Click one to paste it.
 
+**Other apps**
+- **App cards** (off by default; Settings › App cards): an Apps tab with a read-only status card from
+  Project APEX: the next session, this week's practice against the target, the running timer, the
+  latest match and a recent milestone, labelled live, closed or stale. Isla only reads the card APEX
+  publishes; it never touches APEX's data. APEX runs on another computer (CHALLENGER), so the card
+  shows as unavailable and its buttons stay off until there is an approved way to bring it to this Mac.
+
 **Around the edges**
 - **Bluetooth**: a banner when a device connects; earbuds show each bud's charge.
 - **Downloads**: an indicator and size while a browser download is running.
@@ -75,6 +82,21 @@ Setting `ISLA_DIAGNOSTICS_DIR` in `Config/Local.xcconfig` makes Isla keep a smal
 (`isla-events.log`: what started, paused and was pressed) in that folder. Leave it unset for none.
 
 After adding or removing a Swift file, regenerate the project with `python3 tools/genproj.py .`
+
+Press ⌘U (or run `xcodebuild test -project Isla.xcodeproj -scheme Isla CODE_SIGNING_ALLOWED=NO`) for
+the unit tests in `IslaTests/`. They cover the app-card reader against fixtures written by APEX itself.
+
+To see the Apps tab with a fixture card, turn the tab on in Settings, then:
+
+```
+mkdir -p ~/Library/Application\ Support/AppCards
+cp IslaTests/Fixtures/timer.card.json ~/Library/Application\ Support/AppCards/apex.card.json
+defaults write <your bundle id> appCardClock 2026-12-18T20:00:00Z   # the fixtures' moment
+```
+
+and restart Isla. The fixtures are `current` (next session), `timer` (running), `closed`, `stale` and
+`extras` (fields from a future version). `defaults delete <your bundle id> appCardClock` and removing
+the file put it back to normal. `appCardFolder` points Isla at another folder instead.
 
 ## Permissions
 
